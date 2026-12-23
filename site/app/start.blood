@@ -5,11 +5,11 @@ namespace site
 @artery.html("""
     <h1>Get started</h1>
     <p class="lede">From nothing to a Worker on Cloudflare.</p>
-    <div class="note"><p>Artery is pre-alpha, on a pre-alpha language. Artery isn't published yet; these steps use a copy of it, whose command-line tool is <code>bin/artery.mjs</code>.</p></div>
+    <div class="note"><p>Artery is pre-alpha, on a pre-alpha language. It's on npm as <code>artery-workers</code>; its command is <code>artery</code>.</p></div>
 
     <h2>What you need</h2>
     <ul>
-      <li><a href="https://blood-lang.org/">Blood</a> 0.0.19, installed as its site describes (it goes in <code>~/.blood</code>).</li>
+      <li><a href="https://blood-lang.org/">Blood</a> 0.0.19, installed as its site describes (it goes in <code>~/.blood</code>): <code>sh install.sh --version 0.0.19</code> gets that version.</li>
       <li>Clang 16 or newer, which Blood builds with.</li>
       <li>Node 24, for the command-line tool and Cloudflare's <code>cf</code>.</li>
       <li>A Cloudflare account, to deploy.</li>
@@ -17,14 +17,15 @@ namespace site
 
     <h2>1. Make an app</h2>
     {make}
-    <p>That writes:</p>
+    <p>That makes <code>hello/</code> with:</p>
     <table>
       <tr><td><code>app/app.blood</code></td><td>The routes, the layer that implements them, the templates, and a KV namespace and an R2 bucket as services.</td></tr>
       <tr><td><code>app/app_tests.blood</code></td><td>Tests that send requests through the real router.</td></tr>
       <tr><td><code>cloudflare.config.ts</code></td><td>The Worker's name, variables and bindings.</td></tr>
-      <tr><td><code>package.json</code></td><td>Its <code>"artery"</code> section names the Blood package, the routes service and its layer.</td></tr>
+      <tr><td><code>package.json</code></td><td>Depends on <code>artery-workers</code>, Cloudflare's <code>cf</code> and <code>wrangler</code>. Its <code>"artery"</code> section names the Blood package, the routes service and its layer.</td></tr>
       <tr><td><code>workspace.blood</code></td><td>The Blood workspace: <code>app/</code>, plus what the tool writes to <code>.artery/</code>.</td></tr>
     </table>
+    <p>The app lists <code>artery-workers</code> as a dev dependency, so after <code>npm install</code> the tool is <code>npx artery</code>, at the version the app asks for.</p>
 
     <h2>2. Test it</h2>
     {tests}
@@ -63,7 +64,7 @@ pub struct site.StartPage {
 
 pub fn site.start_page() -> artery.Response {
     let p = site.StartPage {
-        make: site.shell("node path/to/artery/bin/artery.mjs new hello\ncd hello\nnpm install"),
+        make: site.shell("npx artery-workers new hello\ncd hello\nnpm install"),
         tests: site.shell("npx artery test"),
         dev: site.shell("npx artery dev      # http://localhost:8787"),
         config: site.file("cloudflare.config.ts", CONFIG_TS),

@@ -1,11 +1,42 @@
 {
-  "name": "artery",
+  "name": "artery-workers",
   "version": "0.1.0",
-  "description": "Cloudflare Workers in Blood",
-  "private": true,
+  "description": "Cloudflare Workers in Blood: typed routes, compile-checked HTML templates, and KV, R2, D1 and Durable Objects as services",
+  "keywords": [
+    "cloudflare",
+    "workers",
+    "cloudflare-workers",
+    "blood",
+    "wasm",
+    "webassembly",
+    "framework",
+    "durable-objects"
+  ],
+  "homepage": "https://artery.matthew-51c.workers.dev/",
+  "bugs": {
+    "url": "https://github.com/matthewp/artery/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/matthewp/artery.git"
+  },
+  "license": "MIT",
+  "author": "Matthew Phillips",
   "type": "module",
   "bin": {
     "artery": "bin/artery.mjs"
+  },
+  "files": [
+    "bin/artery.mjs",
+    "artery/*.blood",
+    "!artery/*_tests.blood",
+    "artery_host/*.blood",
+    "!artery_host/*_tests.blood",
+    "js/shim.mjs",
+    "template/"
+  ],
+  "engines": {
+    "node": ">=24"
   },
   "volta": {
     "node": "24.23.0"

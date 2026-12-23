@@ -51,16 +51,19 @@ test "visits count up" {
 
 ## Quick start
 
-Needs Blood 0.0.19 (`~/.blood`), Clang 16+, Node 24.
+Needs [Blood](https://blood-lang.org/) 0.0.19 (installed in `~/.blood`), Clang 16 or newer, and
+Node 24.
 
 ```sh
-node ~/bot/artery/bin/artery.mjs new hello
+npx artery-workers new hello
 cd hello
 npm install
 npx artery test      # native tests, every binding in memory
 npx artery dev       # cf dev on local workerd; rebuilds when app/ changes
 npx artery deploy    # build, then cf deploy
 ```
+
+The package is `artery-workers` on npm; its command is `artery`.
 
 Durable Objects are services too: each operation takes the object it runs on first, the Worker
 calls them through a typed stub, and inside the object `artery.Storage` (key-value, SQL, alarms)
@@ -91,15 +94,18 @@ the two agree.
 ## This repo
 
 ```sh
-export PATH=$HOME/.blood/bin:$HOME/.local/opt/llvm-20.1.8/bin:$HOME/.volta/bin:$PATH
+export PATH=$HOME/.blood/bin:$PATH   # and Clang 16+
 blood test                       # the framework's tests and examples/notes
+blood check
 sh tests/refusals/check.sh       # templates and routes that must not compile (parallel; JOBS=n)
+node bin/artery.mjs new ../try --local   # an app that uses this checkout instead of npm
 ```
 
 `artery/` is the framework, `artery_host/` the Worker side, `js/shim.mjs` the JS host, `bin/` the
 CLI, `template/` what `artery new` writes, `examples/` a notes app, chat rooms on Durable
 Objects, and the Cloudflare bench, and `site/` the project site.
-[DESIGN.md](DESIGN.md) has the details, measurements and open problems.
+[DESIGN.md](DESIGN.md) has the details, measurements and open problems, and
+[RELEASING.md](RELEASING.md) how a version gets to npm.
 
 ## The site
 
@@ -115,3 +121,7 @@ npx artery test      # the site's tests and the samples'
 npx artery dev       # http://localhost:8787
 npx artery deploy    # cf deploy to the artery Worker (cf must be signed in: npx cf auth login)
 ```
+
+## License
+
+MIT, see [LICENSE](LICENSE).

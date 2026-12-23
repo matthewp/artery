@@ -1,0 +1,28 @@
+name: Set up Blood
+description: Install the Blood toolchain (pinned) and put Clang/LLVM on PATH.
+inputs:
+  version:
+    description: Blood version
+    default: "0.0.19"
+runs:
+  using: composite
+  steps:
+    - name: Clang and LLVM
+      shell: bash
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq clang-18 lld-18 llvm-18
+        echo "/usr/lib/llvm-18/bin" >> "$GITHUB_PATH"
+    - name: Blood ${{ inputs.version }}
+      shell: bash
+      run: |
+        curl -fsSLO "https://github.com/anomalyco/blood/raw/v${{ inputs.version }}/tools/install/install.sh"
+        sh install.sh --version "${{ inputs.version }}"
+        rm install.sh
+        echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+    - name: Versions
+      shell: bash
+      run: |
+        blood --version
+        clang --version | head -1
+        node --version

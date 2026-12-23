@@ -14,7 +14,7 @@
 		"layer": "{{PKG}}.App.Live"
 	},
 	"devDependencies": {
-		"artery": "{{ARTERY_DEP}}",
+		"artery-workers": "{{ARTERY_DEP}}",
 		"cf": "^1.2.0",
 		"wrangler": "^4.177.0"
 	}

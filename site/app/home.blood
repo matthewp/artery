@@ -13,8 +13,8 @@ namespace site
       <li><strong>Durable Objects</strong> with SQLite storage, alarms and WebSockets, called through typed stubs.</li>
       <li><strong>One CLI.</strong> <code>artery new</code>, <code>test</code>, <code>dev</code> and <code>deploy</code>.</li>
     </ul>
-    <div class="note"><p>Artery and Blood are both pre-alpha: expect things to change between versions. Artery isn't published yet.</p></div>
-    <p><a href="/start">Get started</a> · <a href="/guide">Read the guide</a></p>
+    <div class="note"><p>Artery and Blood are both pre-alpha: expect things to change between versions.</p></div>
+    <p><a href="/start">Get started</a> · <a href="/guide">Read the guide</a> · <a href="https://github.com/matthewp/artery">Source on GitHub</a></p>
 
     <h2>A template</h2>
     <p>A struct is a template's data: <code>@artery.html</code> holds the markup, and each <code>{{name}}</code> is a field. <code>{{#each}}</code> and <code>{{#if}}</code> are the only control flow.</p>

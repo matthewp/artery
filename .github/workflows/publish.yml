@@ -1,0 +1,56 @@
+# Publishes artery-workers to npm when a v* tag is pushed, with npm trusted publishing
+# (OIDC, no token; provenance is automatic). See RELEASING.md.
+name: Publish
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - name: npm 11.5.1 or newer (trusted publishing)
+        run: |
+          npm install -g npm@latest
+          npm --version
+
+      - name: Tag matches package.json
+        id: version
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME doesn't match package.json version $version (want v$version)"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Already on npm?
+        id: published
+        run: |
+          if npm view "artery-workers@${{ steps.version.outputs.version }}" version >/dev/null 2>&1; then
+            echo "::notice::artery-workers@${{ steps.version.outputs.version }} is already on npm; not publishing"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish
+        if: steps.published.outputs.skip != 'true'
+        run: npm publish --access public

@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install Blood
+        uses: ./.github/actions/setup-blood
+
+      - name: Framework tests
+        run: blood test
+
+      - name: Typecheck
+        run: blood check
+
+      - name: Templates and routes that must not compile
+        run: sh tests/refusals/check.sh
+
+      - name: Site tests
+        working-directory: site
+        run: |
+          npm install --no-audit --no-fund
+          npx artery test
+
+      - name: Site Worker build
+        working-directory: site
+        run: npx artery build
+
+      - name: Package contents
+        run: npm pack --dry-run

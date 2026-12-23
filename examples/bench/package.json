@@ -14,7 +14,7 @@
 		"layer": "bench.App.Live"
 	},
 	"devDependencies": {
-		"artery": "file:/home/matthew/bot/artery",
+		"artery-workers": "file:../..",
 		"cf": "^1.2.0",
 		"wrangler": "^4.177.0"
 	}

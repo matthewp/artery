@@ -14,7 +14,8 @@ const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf
 const USAGE = `artery ${VERSION}: Cloudflare Workers in Blood
 
 Usage:
-  artery new <dir>       Make a new app
+  artery new <dir> [--local]
+                         Make a new app (--local: depend on this checkout, not the npm release)
   artery build [--debug] Build build/app.wasm (--debug keeps function names, for profiles) and build/worker.js
   artery test [args]     Run the app's tests natively (blood test)
   artery dev [args]      Build, run cf dev, rebuild when app/ changes
@@ -369,14 +370,20 @@ async function build(root, { debug = false, quiet = false } = {}) {
 
 // --- Commands -------------------------------------------------------------------
 
-function newProject(dir) {
+function newProject(args) {
+	const local = args.includes("--local");
+	const rest = args.filter((a) => a !== "--local");
+	const bad = rest.find((a) => a.startsWith("-"));
+	if (bad) die(`unknown option ${bad} for new; try artery --help`);
+	if (rest.length > 1) die("new takes one directory: artery new my-app");
+	const dir = rest[0];
 	if (!dir) die("new needs a directory: artery new my-app");
 	const dest = path.resolve(dir);
 	if (fs.existsSync(dest) && fs.readdirSync(dest).length) die(`${dir} isn't empty`);
 	const name = path.basename(dest).toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "") || "app";
 	let pkg = name.replace(/-/g, "_");
 	if (!/^[a-z]/.test(pkg)) pkg = `app_${pkg}`;
-	const vars = { NAME: name, PKG: pkg, ARTERY_DEP: `file:${ROOT}`, DATE: new Date().toISOString().slice(0, 10) };
+	const vars = { NAME: name, PKG: pkg, ARTERY_DEP: local ? `file:${ROOT}` : `^${VERSION}`, DATE: new Date().toISOString().slice(0, 10) };
 	const template = path.join(ROOT, "template");
 	for (const rel of fs.readdirSync(template, { recursive: true })) {
 		const from = path.join(template, rel);
@@ -453,7 +460,7 @@ const [cmd, ...args] = process.argv.slice(2);
 try {
 	switch (cmd) {
 		case "new":
-			newProject(args[0]);
+			newProject(args);
 			break;
 		case "build": {
 			const root = projectRoot();
