@@ -85,6 +85,7 @@ class Out {
   i64(x) { this.room(8); this.v.setBigInt64(this.n, BigInt(x), true); this.n += 8; return this; }
   u64(x) { this.room(8); this.v.setBigUint64(this.n, BigInt(x), true); this.n += 8; return this; }
   f64(x) { this.room(8); this.v.setFloat64(this.n, x, true); this.n += 8; return this; }
+  raw(x) { this.room(x.length); this.b.set(x, this.n); this.n += x.length; return this; }
   // Length-prefixed bytes or text.
   bytes(x) { this.u32(x.length); this.room(x.length); this.b.set(x, this.n); this.n += x.length; return this; }
   str(s) {
@@ -180,6 +181,14 @@ function encodeRows(columns, rows) {
     o.n += w;
   }
   return o.done();
+}
+
+// A cursor's values. sql.exec answers every number as a JS number, so an integer past 2^53 has
+// already been rounded, and an integer-valued REAL looks like an integer. Only a safe integer
+// goes as an int; the rest (Infinity, -0, 1e300, a rounded id) goes as the exact double it is.
+function encodeCell(o, x) {
+  if (typeof x === "number" && !(Number.isSafeInteger(x) && !Object.is(x, -0))) o.u8(2).f64(x);
+  else encodeValue(o, x);
 }
 
 const encodeRun = (changes, last) => new Out(16).u64(changes).i64(last).done();
@@ -279,12 +288,14 @@ export function blood(module, options = {}) {
   const reuse = options.pool !== false;
 
   function instantiate() {
-    const ctx = { env: null, exec: null, pending: null, out: null, warming: false, sync: false, io: 0, req: null, reqId: 0, info: -1, body: false, object: null, reply: null, atomic: false, rollback: false };
+    const ctx = { env: null, exec: null, pending: null, out: null, warming: false, sync: false, io: 0, req: null, reqId: 0, info: -1, body: false, object: null, reply: null, atomic: false, rollback: false, cursors: null };
     let inst;
     // An import that waits on the Worker. Under a sync run (no JSPI) it refuses before doing
     // anything, so the request can be run again under JSPI without having started any I/O.
     const io = (fn) => new WebAssembly.Suspending((...args) => {
       if (ctx.sync) throw NEEDS_JSPI;
+      // The runtime commits while a call waits, which an unfinished write would break.
+      if (writing(ctx)) { hold("a SQL cursor whose statement wrote rows (INSERT .. RETURNING) must be closed before a call that waits"); return -2; }
       ctx.io++;
       return fn(...args);
     });
@@ -579,6 +590,68 @@ export function blood(module, options = {}) {
         ctx.rollback = true;
         return 0;
       },
+      // A statement read page by page: its id (u32), then its column names.
+      artery_st_cursor_open: (wp, wn, qp, qn, pp, pn) => {
+        const st = storage(ctx, text(wp, wn));
+        if (typeof st === "string") { hold(st); return -2; }
+        try {
+          const cur = st.sql.exec(text(qp, qn), ...decodeValues(view(pp, pn)));
+          const columns = cur.columnNames;
+          const id = nextCursor();
+          (ctx.cursors ??= new Map()).set(id, { cur, rows: cur.raw(), columns: columns.length, held: null, done: false, error: null, stats: null });
+          const o = new Out().u32(id).u32(columns.length);
+          for (const c of columns) o.str(c);
+          return hold(o.done());
+        } catch (e) { hold(String(e?.message ?? e)); return -2; }
+      },
+      // A page: done (u8), size of the row held back by max_bytes (u32, 0 for none), column
+      // count, row count, then the values row by row. A row is stepped and encoded here before
+      // it is known to fit, and one that doesn't waits in `held` for the next page. So a page
+      // reads one row past its own (and workerd steps one past that). An error met after some
+      // rows waits too: those rows are answered, and the next page fails.
+      artery_st_cursor_next: (wp, wn, id, maxRows, maxBytes) => {
+        const st = storage(ctx, text(wp, wn));
+        if (typeof st === "string") { hold(st); return -2; }
+        const c = ctx.cursors?.get(id >>> 0);
+        if (!c || c.stats) { hold("that SQL cursor isn't open (a cursor ends with sql_close or the call that opened it)"); return -2; }
+        if (c.error !== null) { hold(c.error); return -2; }
+        const rowCap = maxRows >>> 0, byteCap = maxBytes >>> 0;
+        if (!rowCap || !byteCap) { hold("sql_next needs max_rows and max_bytes of at least 1"); return -2; }
+        try {
+          const body = new Out();
+          let n = 0, cut = 0;
+          for (;;) {
+            if (c.held === null) {
+              if (c.done) break;
+              const row = new Out();
+              try {
+                const r = c.rows.next();
+                if (r.done) { c.done = true; break; }
+                for (const x of r.value) encodeCell(row, x);
+              } catch (e) {
+                c.error = String(e?.message ?? e);
+                if (n === 0) { hold(c.error); return -2; }
+                break;
+              }
+              c.held = row.done();
+            }
+            if (n === rowCap) break;
+            if (body.n + c.held.length > byteCap) { cut = c.held.length; break; }
+            body.raw(c.held);
+            c.held = null;
+            n++;
+          }
+          return hold(new Out(13 + body.n).u8(c.done && c.held === null ? 1 : 0).u32(cut).u32(c.columns).u32(n).raw(body.done()).done());
+        } catch (e) { hold(String(e?.message ?? e)); return -2; }
+      },
+      // Rows read, then rows written.
+      artery_st_cursor_close: (wp, wn, id) => {
+        const st = storage(ctx, text(wp, wn));
+        if (typeof st === "string") { hold(st); return -2; }
+        const c = ctx.cursors?.get(id >>> 0);
+        if (!c) { hold("that SQL cursor isn't from this call"); return -2; }
+        try { const s = closeCursor(c); return hold(new Out(16).u64(s.read).u64(s.written).done()); } catch (e) { hold(String(e?.message ?? e)); return -2; }
+      },
       artery_st_alarm_set: io(async (wp, wn, ms, relative) => {
         const st = storage(ctx, text(wp, wn));
         if (typeof st === "string") { hold(st); return -2; }
@@ -674,6 +747,36 @@ export function blood(module, options = {}) {
   function storage(ctx, who) {
     const st = self(ctx, who);
     return typeof st === "string" ? st : st.storage;
+  }
+
+  // SQL cursors live in the shim, in the running call's ctx, and end with the call. Their ids are
+  // never reused by a later call, so a stale artery.SqlCursor finds nothing.
+  let lastCursor = 0;
+  const nextCursor = () => (lastCursor = lastCursor >= HANDLE_MAX ? 1 : lastCursor + 1);
+
+  // Ends a cursor's statement; answers its counts, the same ones if it's closed again. This is
+  // not only tidiness: SQLite can't drop a table while a statement reads, nor commit while an
+  // INSERT .. RETURNING has rows left (workerd then breaks the object). A runtime whose cursors
+  // have no close() finishes a write by reading its rows, and leaves a read to the collector.
+  function closeCursor(c) {
+    if (c.stats) return c.stats;
+    const { cur, rows } = c;
+    c.stats = { read: cur.rowsRead, written: cur.rowsWritten };
+    c.cur = c.rows = c.held = null;
+    if (typeof cur.close === "function") cur.close();
+    else if (c.stats.written > 0) while (!rows.next().done);
+    return c.stats;
+  }
+  function closeCursors(ctx) {
+    if (ctx.cursors === null) return;
+    for (const c of ctx.cursors.values()) {
+      try { closeCursor(c); } catch (e) { console.error("artery: closing a SQL cursor:", e?.message ?? e); }
+    }
+  }
+
+  function writing(ctx) {
+    if (ctx.cursors !== null) for (const c of ctx.cursors.values()) if (!c.stats && !c.done && c.cur.rowsWritten > 0) return true;
+    return false;
   }
 
   // Each request served gets a handle, the number its artery.Request looks headers up by.
@@ -890,7 +993,8 @@ export function blood(module, options = {}) {
     ctx.rollback = false;
     try {
       storage.transactionSync(() => {
-        it.objectSync(p, used);
+        // Cursors end before the transaction does: an open one can keep it from ending.
+        try { it.objectSync(p, used); } finally { closeCursors(ctx); }
         ran = true;
         undone = ctx.rollback || ctx.reply === null || !ctx.reply[0];
         if (undone) throw new Error("artery: rolling back");
@@ -916,13 +1020,14 @@ export function blood(module, options = {}) {
     ctx.object = { state, binding, name, id };
     ctx.reply = null;
     ctx.pending = null;
+    ctx.cursors = null;
     let ok = false, p = 0, size = 0, why = `${binding}.${op} trapped`;
     try {
       const atomic = isAtomic(it, binding, name, id, op);
       let used;
       [p, size, used] = writeStrings(ex, [binding, name, id, op, args]);
       if (atomic) atomically(it, state.storage, p, used);
-      else await it.object(p, used);
+      else try { await it.object(p, used); } finally { closeCursors(ctx); }
       ex.blood_free(p, size);
       ok = ctx.reply !== null;
     } catch (e) {
@@ -938,6 +1043,7 @@ export function blood(module, options = {}) {
     ctx.env = null;
     ctx.object = null;
     ctx.reply = null;
+    ctx.cursors = null;
     if (ok && reuse && pool.length < POOL_MAX && ex.memory.buffer.byteLength <= MEMORY_MAX) pool.push(it);
     return ok ? reply : [false, why];
   }

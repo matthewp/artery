@@ -21,12 +21,12 @@ and run on homelab2, and a throwaway copy was measured on Cloudflare and then de
 | `request.cf` values: `req.cf(name) -> Option<str>`, read lazily like headers | ✅ | `artery/http.blood`, `artery_host/host.blood`, `js/shim.mjs` |
 | Bindings as services: `artery.Kv`, `artery.D1`, `artery.R2`, `artery.Fetch`, `artery.Vars` | ✅ | `artery/bindings.blood`, `artery/d1.blood`, `artery/r2.blood`, `artery/fetch.blood` |
 | Test layers for every binding, bundled as `artery.Testing` | ✅ | same files |
-| Durable Objects: `@derive(artery.DurableObject)` services, typed stubs, storage (KV, SQL, `@artery.atomic` transactions, `rollback`, `database_size`), alarms, hibernatable WebSockets, test layers | ✅ | `artery/objects.blood`, `examples/chat` |
+| Durable Objects: `@derive(artery.DurableObject)` services, typed stubs, storage (KV, SQL, bounded SQL cursors, `@artery.atomic` transactions, `rollback`, `database_size`), alarms, hibernatable WebSockets, test layers | ✅ | `artery/objects.blood`, `artery/sql_cursor.blood`, `examples/chat` |
 | Worker host: wasm32 cdylib + JS shim, JSPI for every binding call | ✅ | `artery_host/host.blood`, `js/shim.mjs` |
 | CLI: `artery new / build / test / dev / deploy` | ✅ | `bin/artery.mjs`, `template/` |
 | Runs under `cf dev` (local workerd) with KV, D1, R2 simulated and real outgoing fetch | ✅ | `examples/bench` |
 | Deployed and measured on Cloudflare, against a plain-JS twin | ✅ | below, "Measured on Cloudflare" |
-| 66 native tests, 46 compile-fail fixtures (run in parallel), 11 workerd Durable Object tests | ✅ | `blood test`, `sh tests/refusals/check.sh`, `tests/workerd/` |
+| 69 native tests, 46 compile-fail fixtures (run in parallel), 22 workerd Durable Object tests | ✅ | `blood test`, `sh tests/refusals/check.sh`, `tests/workerd/` |
 
 ## An app
 
@@ -495,11 +495,12 @@ How it maps onto the runtime:
   which evicts objects anyway. The alternative, a wasm instance per live object with Blood state
   between calls, would need per-object memory caps and an actor loop; not done.
 - **Storage is synchronous.** Objects are SQLite-backed, so `ctx.storage.kv`,
-  `ctx.storage.sql`, `database_size` and `rollback` answer without a promise and the imports need
-  no JSPI. Ordinary calls run under JSPI (`promising`), since alarms, other objects, fetch and the
-  Worker's bindings wait. Operations marked `@artery.atomic` run through the plain synchronous
-  export inside `ctx.storage.transactionSync(() => ...)`, rolling back on failure, trap, explicit
-  `rollback()`, or any waiting import.
+  `ctx.storage.sql`, `database_size`, `rollback` and bounded SQL cursors (`sql_open` / `sql_next`
+  / `sql_close`) answer without a promise and the imports need no JSPI. Ordinary calls run under
+  JSPI (`promising`), since alarms, other objects, fetch and the Worker's bindings
+  wait. Operations marked `@artery.atomic` run through the plain synchronous export inside
+  `ctx.storage.transactionSync(() => ...)`, rolling back on failure, trap, explicit `rollback()`,
+  or any waiting import.
 - **Gates:** Cloudflare's input gate holds other events while storage runs, and synchronous KV/SQL
   are inside it, so a call's reads and writes are atomic unless it waits on something outside
   (another object, fetch): then other calls can interleave, as in JavaScript.
@@ -519,7 +520,7 @@ Limits now: no `newUniqueId` (only `named` and `id(hex)`); no in-memory state be
 operation calling another object of its own class reaches its own layer, not the stub: wrap the
 call in `provide { chat.Room.Stub } { .. }` and add `artery.ObjectHost` to the layer's `needs`
 (checked under `artery dev`); other classes' stubs are provided already; one failure type per operation;
-`list` and SQL results are read whole; no WebSocket auto-response or binary sends; no
+`list` results are read whole (SQL has bounded cursors via `sql_open` / `sql_next` / `sql_close`); no WebSocket auto-response or binary sends; no
 `blockConcurrencyWhile` outside `init`, `getByName` or location hints; the storage fake has no SQL engine.
 
 ## Tooling
