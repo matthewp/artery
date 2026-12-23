@@ -15,6 +15,7 @@
 	},
 	"devDependencies": {
 		"artery-workers": "file:../../..",
+		"binaryen": "^134.0.0",
 		"cf": "^1.2.0",
 		"wrangler": "^4.177.0"
 	}

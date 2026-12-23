@@ -16,13 +16,15 @@ const USAGE = `artery ${VERSION}: Cloudflare Workers in Blood
 Usage:
   artery new <dir> [--local]
                          Make a new app (--local: depend on this checkout, not the npm release)
-  artery build [--debug] Build build/app.wasm (--debug keeps function names, for profiles) and build/worker.js
+  artery build [--debug] Build build/app.wasm and build/worker.js (through wasm-opt when it's
+                         installed, shim minified; --debug keeps names, for profiles)
   artery test [args]     Run the app's tests natively (blood test)
   artery dev [args]      Build, run cf dev, rebuild when app/ changes
   artery deploy [args]   Build, then cf deploy
 
 The app's names are in package.json: "artery": { "package", "app", "layer" }.
-Needs blood (~/.blood/bin) and Clang 16+ on PATH, or BLOOD and BLOOD_CC set.
+Needs blood (~/.blood/bin) and Clang 16+ on PATH, or BLOOD and BLOOD_CC set. wasm-opt
+(binaryen) is optional: on PATH, in node_modules/.bin, or ARTERY_WASM_OPT (0 turns it off).
 `;
 
 class ArteryError extends Error {}
@@ -344,7 +346,60 @@ export default {
 ${objects.map((o) => `\n/** ${o.service}, implemented by ${o.layer}. */\nexport class ${o.cls} extends handle.objectClass(DurableObject, "${o.binding}") {}\n`).join("")}`;
 }
 
-async function build(root, { debug = false, quiet = false } = {}) {
+// --- Release builds: wasm-opt and a minified shim ------------------------------------
+
+// The wasm features Blood's output uses (LLVM's generic wasm32 set plus SIMD). The module has no
+// target_features section, so wasm-opt is told; it adds none of its own.
+const WASM_FEATURES = ["--enable-bulk-memory", "--enable-bulk-memory-opt", "--enable-sign-ext", "--enable-mutable-globals", "--enable-nontrapping-float-to-int", "--enable-multivalue", "--enable-reference-types", "--enable-simd"];
+
+// wasm-opt, if there is one: $ARTERY_WASM_OPT, the app's node_modules/.bin (npm's `binaryen`), or
+// PATH. Optional: without it the module is used as Blood wrote it.
+function wasmOpt(root) {
+	if (process.env.ARTERY_WASM_OPT) return process.env.ARTERY_WASM_OPT === "0" ? null : process.env.ARTERY_WASM_OPT;
+	const local = path.join(root, "node_modules", ".bin", "wasm-opt");
+	if (fs.existsSync(local)) return local;
+	const env = toolEnv();
+	for (const dir of (env.PATH ?? "").split(path.delimiter)) {
+		if (dir && fs.existsSync(path.join(dir, "wasm-opt"))) return path.join(dir, "wasm-opt");
+	}
+	return null;
+}
+
+// `file` through wasm-opt -O2 in place (smaller, as fast: -Os/-Oz saved a little more and ran
+// slower on workerd). Any failure keeps the module as it was.
+function optimizeWasm(root, file, quiet) {
+	const bin = wasmOpt(root);
+	if (!bin) {
+		if (!quiet) console.error("artery: wasm-opt not found, so app.wasm is as Blood built it (install binaryen, or npm install -D binaryen, for a smaller module)");
+		return false;
+	}
+	const out = `${file}.opt`;
+	const r = spawnSync(bin, ["-O2", ...WASM_FEATURES, file, "-o", out], { encoding: "utf8", env: toolEnv() });
+	if (r.status !== 0 || !fs.existsSync(out)) {
+		fs.rmSync(out, { force: true });
+		console.error(`artery: wasm-opt failed, so app.wasm is as Blood built it${r.error ? ` (${r.error.message})` : `:\n${(r.stderr ?? "").split("\n").slice(0, 4).join("\n")}`}`);
+		return false;
+	}
+	fs.renameSync(out, file);
+	return true;
+}
+
+// The shim, minified with the esbuild the app already has (Wrangler brings it), or as is.
+async function shimText(root, debug) {
+	const src = fs.readFileSync(path.join(ROOT, "js", "shim.mjs"), "utf8");
+	if (debug) return src;
+	let esbuild;
+	try {
+		const { createRequire } = await import("node:module");
+		esbuild = await import(pathToFileURL(createRequire(path.join(root, "package.json")).resolve("esbuild")).href);
+	} catch { return src; }
+	try {
+		const t = esbuild.transformSync ?? esbuild.default?.transformSync;
+		return `// artery-workers ${VERSION}: js/shim.mjs, minified\n${t(src, { minify: true, format: "esm", target: "es2022" }).code}`;
+	} catch { return src; }
+}
+
+async function build(root, { debug = false, quiet = false, optimize = true } = {}) {
 	const c = prepare(root);
 	await checkBindings(root, c.services, c.objectClasses);
 	const out = path.join(root, "build");
@@ -359,13 +414,15 @@ async function build(root, { debug = false, quiet = false } = {}) {
 		if (quiet) process.stderr.write(`${r.stdout ?? ""}${r.stderr ?? ""}`);
 		die("build failed");
 	}
-	// Replace only what changed, so a watching cf dev reloads once.
+	// Release builds go through wasm-opt (when there is one); --debug keeps Blood's output and
+	// its names. Replace only what changed, so a watching cf dev reloads once.
+	const optimized = !debug && optimize && optimizeWasm(root, tmp, quiet);
 	const bytes = fs.readFileSync(tmp);
 	fs.rmSync(tmp);
 	if (!fs.existsSync(wasm) || !bytes.equals(fs.readFileSync(wasm))) fs.writeFileSync(wasm, bytes);
-	writeIfChanged(path.join(out, "shim.mjs"), fs.readFileSync(path.join(ROOT, "js", "shim.mjs"), "utf8"));
+	writeIfChanged(path.join(out, "shim.mjs"), await shimText(root, debug || !optimize));
 	writeIfChanged(path.join(out, "worker.js"), workerJs(c.objectClasses));
-	return { wasm, size: bytes.length };
+	return { wasm, size: bytes.length, optimized };
 }
 
 // --- Commands -------------------------------------------------------------------
@@ -416,7 +473,8 @@ function runCf(root, cmd, args) {
 // cf dev serves build/worker.js and reloads when it or the wasm changes; this rebuilds them
 // when anything in app/ changes (a failed build leaves the last good one running).
 async function dev(root, args) {
-	const built = await build(root);
+	// Dev builds skip wasm-opt and minifying: quicker rebuilds, readable stacks.
+	const built = await build(root, { optimize: false });
 	console.error(`artery: built build/app.wasm (${built.size} bytes)`);
 	const child = spawn(cfBin(root), ["dev", ...args], { cwd: root, stdio: "inherit", env: toolEnv() });
 	let timer = null, running = false, again = false;
@@ -424,7 +482,7 @@ async function dev(root, args) {
 		if (running) { again = true; return; }
 		running = true;
 		try {
-			const b = await build(root, { quiet: true });
+			const b = await build(root, { quiet: true, optimize: false });
 			console.error(`artery: rebuilt (${b.size} bytes)`);
 		} catch (e) {
 			if (!(e instanceof ArteryError)) throw e;
@@ -465,7 +523,7 @@ try {
 		case "build": {
 			const root = projectRoot();
 			const b = await build(root, { debug: args.includes("--debug") });
-			console.error(`artery: built ${path.relative(process.cwd(), b.wasm) || b.wasm} (${b.size} bytes)`);
+			console.error(`artery: built ${path.relative(process.cwd(), b.wasm) || b.wasm} (${b.size} bytes${b.optimized ? ", wasm-opt -O2" : ""})`);
 			break;
 		}
 		case "test": {

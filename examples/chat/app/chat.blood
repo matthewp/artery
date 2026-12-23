@@ -22,6 +22,8 @@ pub struct chat.Summary {
 /// One chat room. Every operation takes the room it runs on first.
 @derive(artery.DurableObject) @artery.binding("ROOMS")
 pub service chat.Room {
+    /// Runs once when the room starts, before anything else reaches it: makes the table.
+    fn init(room: artery.Durable) fails { artery.BindingError };
     /// Adds a message; answers its number.
     fn post(room: artery.Durable, who: str, text: str) -> u64 fails { artery.BindingError };
     /// Counts a visit and answers the page's contents: the last `last` messages.
@@ -40,6 +42,10 @@ pub service chat.Room {
 
 /// The room itself: what runs inside the Durable Object.
 pub layer chat.Room.Live: chat.Room needs { artery.Storage, artery.Sockets } {
+    fn init(room: artery.Durable) fails { artery.BindingError } {
+        let _ = room.exec("CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY, who TEXT NOT NULL, text TEXT NOT NULL)", [])?
+    }
+
     fn post(room: artery.Durable, who: str, text: str) -> u64 fails { artery.BindingError } {
         add(room, who, text)?
     }
@@ -47,7 +53,6 @@ pub layer chat.Room.Live: chat.Room needs { artery.Storage, artery.Sockets } {
     fn visit(room: artery.Durable, last: u64) -> chat.Summary fails { artery.BindingError } {
         let visits: u64 = (std.num.parse_u64(room.get("visits")? ?? "0") ?? 0) + 1
         room.put("visits", "$visits")?
-        schema(room)?
         let rows: Vec<artery.Row> = room.sql(
             "SELECT id, who, text FROM (SELECT id, who, text FROM messages ORDER BY id DESC LIMIT ?) ORDER BY id",
             [artery.Value.Int { value: last.to_i64() }],
@@ -88,13 +93,8 @@ pub layer chat.Room.Live: chat.Room needs { artery.Storage, artery.Sockets } {
     }
 }
 
-priv fn schema(room: artery.Durable) needs { artery.Storage } fails { artery.BindingError } {
-    let _ = room.exec("CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY, who TEXT NOT NULL, text TEXT NOT NULL)", [])?
-}
-
 /// Stores a message and sends it to the room's sockets.
 priv fn add(room: artery.Durable, who: str, text: str) -> u64 needs { artery.Storage, artery.Sockets } fails { artery.BindingError } {
-    schema(room)?
     let r: artery.D1Run = room.exec("INSERT INTO messages (who, text) VALUES (?, ?)", [
         artery.Value.Text { value: who.clone() }, artery.Value.Text { value: text.clone() },
     ])?

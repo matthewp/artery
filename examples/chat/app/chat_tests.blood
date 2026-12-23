@@ -68,3 +68,10 @@ test "sockets get a welcome and each new message" {
         assert !artery.SocketsControl.is_open(a) && artery.SocketsControl.sent(b).contains("left (1000)")
     }
 }
+
+test "the room makes its table once, when it starts" {
+    provide { artery.Testing, chat.Room.Live } {
+        chat.Room.init(chat.Room.named("lobby"))?
+        assert artery.StorageControl.sql_log().contains("CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY, who TEXT NOT NULL, text TEXT NOT NULL)")
+    }
+}

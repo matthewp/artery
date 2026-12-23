@@ -556,9 +556,11 @@ export function blood(module, options = {}) {
         try {
           const cur = st.sql.exec(text(qp, qn), ...decodeValues(view(pp, pn)));
           if (rows) return hold(encodeRows(cur.columnNames, [...cur.raw()]));
-          [...cur.raw()];
-          const last = st.sql.exec("SELECT last_insert_rowid()").raw().next().value?.[0] ?? 0;
-          return hold(encodeRun(cur.rowsWritten ?? 0, last));
+          for (const _ of cur.raw());
+          // The last rowid only means something after a write (CREATE TABLE IF NOT EXISTS skips it).
+          const written = cur.rowsWritten ?? 0;
+          const last = written ? st.sql.exec("SELECT last_insert_rowid()").raw().next().value?.[0] ?? 0 : 0;
+          return hold(encodeRun(written, last));
         } catch (e) { hold(String(e?.message ?? e)); return -2; }
       },
       artery_st_alarm_set: io(async (wp, wn, ms, relative) => {
@@ -883,14 +885,17 @@ export function blood(module, options = {}) {
   // Whether each class has an `init` operation: unknown until its first object starts.
   const hasInit = new Map();
   const NO_INIT = "no operation `init`";
+  const STARTED = Symbol("started");
   function objectClass(Base, binding) {
     return class extends Base {
       // The class's `init` operation, once per instance of the class (each time the object
       // starts), before its first event, with other events held (blockConcurrencyWhile) until
       // it ends. A failure fails this event and leaves the next to try again.
+      // Answers undefined once the object has started, else the promise to wait for.
       arteryReady(name) {
+        if (this.arteryStarted === STARTED) return undefined;
         if (this.arteryStarted) return this.arteryStarted;
-        if (hasInit.get(binding) === false) return (this.arteryStarted = Promise.resolve());
+        if (hasInit.get(binding) === false) { this.arteryStarted = STARTED; return undefined; }
         const run = async () => {
           const [ok, out] = await object(this.ctx, this.env, binding, name, "init", "");
           if (ok) hasInit.set(binding, true);
@@ -898,7 +903,7 @@ export function blood(module, options = {}) {
           else throw new Error(`${binding} init: ${out}`);
         };
         const started = this.ctx.blockConcurrencyWhile ? this.ctx.blockConcurrencyWhile(run) : run();
-        this.arteryStarted = started.catch((e) => { this.arteryStarted = null; throw e; });
+        this.arteryStarted = started.then(() => { this.arteryStarted = STARTED; }, (e) => { this.arteryStarted = null; throw e; });
         return this.arteryStarted;
       }
       async artery(op, args, name) {
@@ -911,12 +916,12 @@ export function blood(module, options = {}) {
             st.sql.exec("INSERT OR IGNORE INTO artery_meta (k, v) VALUES ('name', ?)", name);
           } catch {}
         }
-        try { await this.arteryReady(name || known || ""); } catch (e) { return [false, String(e?.message ?? e)]; }
+        try { if (this.arteryStarted !== STARTED) await this.arteryReady(name || known || ""); } catch (e) { return [false, String(e?.message ?? e)]; }
         return object(this.ctx, this.env, binding, name || known || "", op, args);
       }
       async alarm() {
         const name = this.ctx.id.name ?? this.arteryName ?? remembered(this.ctx.storage) ?? "";
-        await this.arteryReady(name);
+        if (this.arteryStarted !== STARTED) await this.arteryReady(name);
         const [ok, out] = await object(this.ctx, this.env, binding, name, "alarm", "");
         if (!ok) throw new Error(`${binding} alarm: ${out}`);
       }
@@ -929,7 +934,7 @@ export function blood(module, options = {}) {
           return new Response("Upgrade Required\n", { status: 426 });
         }
         const name = decodeURIComponent(request.headers.get("x-artery-name") ?? "") || (this.ctx.id.name ?? "");
-        try { await this.arteryReady(name); } catch (e) {
+        try { if (this.arteryStarted !== STARTED) await this.arteryReady(name); } catch (e) {
           console.error(`artery: ${e?.message ?? e}`);
           return new Response("Internal Server Error\n", { status: 500 });
         }
@@ -955,7 +960,7 @@ export function blood(module, options = {}) {
         await this.socketEvent(a.name ?? "", "on_close", [{ id: a.sid }, 1006, "error"]);
       }
       async socketEvent(name, op, args) {
-        try { await this.arteryReady(name); } catch (e) { console.error(`artery: ${e?.message ?? e}; ${op} didn't run`); return; }
+        try { if (this.arteryStarted !== STARTED) await this.arteryReady(name); } catch (e) { console.error(`artery: ${e?.message ?? e}; ${op} didn't run`); return; }
         const [ok, out] = await object(this.ctx, this.env, binding, name, op, args.map((x) => JSON.stringify(x)).join("\n"));
         if (!ok && out !== `no operation \`${op}\``) console.error(`artery: ${binding} ${op}: ${out}`);
       }
