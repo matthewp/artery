@@ -1,0 +1,5 @@
+/// expect: `artery.FromRow` is derived for a struct
+namespace artery.refusals
+
+@derive(artery.FromRow)
+pub enum artery.refusals.Kind { A, B }

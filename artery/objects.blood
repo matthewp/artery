@@ -29,7 +29,7 @@
 ///
 /// Inside the object, its storage is reached through `artery.Storage`, written as methods on
 /// the object: `room.get(key)`, `room.put(key, value)`, `room.delete(key)`, `room.list(..)`,
-/// `room.sql(query, params)`, `room.exec(..)`, `room.set_alarm_in(ms)`. An `alarm` operation
+/// `room.sql(query, params)`, `room.rows(..)`, `room.exec(..)`, `room.set_alarm_in(ms)`. An `alarm` operation
 /// runs when the alarm fires. An `init` operation runs once each time the object starts (when
 /// it is first used, and again after it was evicted or hibernated), before any other call,
 /// alarm or socket event reaches it, with other events held until it ends: the place for
@@ -163,6 +163,8 @@ pub service artery.Storage {
     fn list(obj: artery.Durable, opts: artery.StorageList) -> Vec<artery.Stored> fails { artery.BindingError };
     /// A statement's rows (`ctx.storage.sql.exec`).
     fn sql(obj: artery.Durable, query: str, params: Vec<artery.Value>) -> Vec<artery.Row> fails { artery.BindingError };
+    /// The same, read in place (`artery.Rows`).
+    fn rows(obj: artery.Durable, query: str, params: Vec<artery.Value>) -> artery.Rows fails { artery.BindingError };
     /// A statement run for its effect: rows written, and the last inserted rowid.
     fn exec(obj: artery.Durable, query: str, params: Vec<artery.Value>) -> artery.D1Run fails { artery.BindingError };
     /// The alarm, at `at_ms` (milliseconds since the epoch), replacing any other.
@@ -187,6 +189,9 @@ pub fn artery.Durable.list(o: artery.Durable, opts: artery.StorageList) -> Vec<a
 }
 pub fn artery.Durable.sql(o: artery.Durable, query: str, params: Vec<artery.Value>) -> Vec<artery.Row> needs { artery.Storage } fails { artery.BindingError } {
     artery.Storage.sql(o, query, params)?
+}
+pub fn artery.Durable.rows(o: artery.Durable, query: str, params: Vec<artery.Value>) -> artery.Rows needs { artery.Storage } fails { artery.BindingError } {
+    artery.Storage.rows(o, query, params)?
 }
 pub fn artery.Durable.exec(o: artery.Durable, query: str, params: Vec<artery.Value>) -> artery.D1Run needs { artery.Storage } fails { artery.BindingError } {
     artery.Storage.exec(o, query, params)?
@@ -277,6 +282,15 @@ pub layer artery.Storage.Memory: artery.Storage, artery.StorageControl {
             got = st.answers.lookup(query) ?? []
         }
         got
+    }
+    fn rows(obj: artery.Durable, query: str, params: Vec<artery.Value>) -> artery.Rows fails { artery.BindingError } {
+        let _ = obj
+        let got: Vec<artery.Row> = []
+        std.sync.Shared.with_mutex<StorageState, ()>(state) { mut st =>
+            st.log.push(artery.d1_describe(query, params))
+            got = st.answers.lookup(query) ?? []
+        }
+        artery.Rows.from(got)
     }
     fn exec(obj: artery.Durable, query: str, params: Vec<artery.Value>) -> artery.D1Run fails { artery.BindingError } {
         let _ = obj

@@ -118,6 +118,7 @@ priv fn r2_menu() -> Vec<MenuOp> {
 priv fn d1_menu() -> Vec<MenuOp> {
     [
         mop("query", [("sql", "str"), ("params", "Vec<artery.Value>")], "Vec<artery.Row>"),
+        mop("rows", [("sql", "str"), ("params", "Vec<artery.Value>")], "artery.Rows"),
         mop("run", [("sql", "str"), ("params", "Vec<artery.Value>")], "artery.D1Run"),
     ]
 }

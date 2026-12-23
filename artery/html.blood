@@ -222,12 +222,20 @@ pub fn artery.safe_url(s: str) -> bool {
 }
 
 /// Appends `s` to `out` with `& < > " '` escaped.
+// Which bytes need work: 1 for the five HTML escapes, 2 for every byte a URL part keeps as is
+// (A-Z a-z 0-9 - . _ ~). One lookup a byte instead of a chain of comparisons.
+priv const BYTE_CLASS: str = "\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\x01\0\0\0\x01\x01\0\0\0\0\0\x02\x02\0\x02\x02\x02\x02\x02\x02\x02\x02\x02\x02\0\0\x01\0\x01\0\0\x02\x02\x02\x02\x02\x02\x02\x02\x02\x02\x02\x02\x02\x02\x02\x02\x02\x02\x02\x02\x02\x02\x02\x02\x02\x02\0\0\0\0\x02\0\x02\x02\x02\x02\x02\x02\x02\x02\x02\x02\x02\x02\x02\x02\x02\x02\x02\x02\x02\x02\x02\x02\x02\x02\x02\x02\0\0\0\x02\0"
+
+priv fn byte_class(c: u8) -> u8 {
+    if c >= 128 { 0 } else { BYTE_CLASS.byte(c.to_u64()) }
+}
+
 priv fn escape_into(mut out: std.bytes.Bytes, s: str) {
     let n: u64 = s.len()
     let at: u64 = 0
     for i in 0..n {
         let c: u8 = s.byte(i)
-        if c == '&' || c == '<' || c == '>' || c == '"' || c == '\'' {
+        if byte_class(c) == 1 {
             if at < i { out.push_str(s[at..i]) }
             if c == '&' { out.push_str("&amp;") }
             else if c == '<' { out.push_str("&lt;") }
@@ -237,24 +245,26 @@ priv fn escape_into(mut out: std.bytes.Bytes, s: str) {
             at = i + 1
         }
     }
-    if at < n { out.push_str(s[at..n]) }
+    if at == 0 { out.push_str(s) } else if at < n { out.push_str(s[at..n]) }
 }
 
 priv const HEX: str = "0123456789ABCDEF"
 
-/// Appends `s` to `out` percent-encoded, keeping only unreserved bytes.
+/// Appends `s` to `out` percent-encoded, keeping only unreserved bytes (in runs).
 priv fn percent_into(mut out: std.bytes.Bytes, s: str) {
-    for i in 0..s.len() {
+    let n: u64 = s.len()
+    let at: u64 = 0
+    for i in 0..n {
         let c: u8 = s.byte(i)
-        let keep: bool = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '.' || c == '_' || c == '~'
-        if keep {
-            out.push_byte(c)
-        } else {
+        if byte_class(c) != 2 {
+            if at < i { out.push_str(s[at..i]) }
             out.push_byte('%')
             out.push_byte(HEX.byte((c >> 4).to_u64()))
             out.push_byte(HEX.byte((c & 15).to_u64()))
+            at = i + 1
         }
     }
+    if at == 0 { out.push_str(s) } else if at < n { out.push_str(s[at..n]) }
 }
 
 /// `s` percent-encoded: every byte but `A-Z a-z 0-9 - . _ ~` as `%XX`.

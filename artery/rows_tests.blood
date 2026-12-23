@@ -1,0 +1,95 @@
+namespace artery
+
+@derive(artery.FromRow, Eq)
+pub struct artery.RwPost {
+    pub slug: str
+    pub views: i64
+    pub score: f64
+    pub draft: bool
+    pub published: Option<str>
+    pub likes: Option<u64>
+}
+
+@derive(artery.D1) @artery.binding("DB")
+pub service artery.RwDb {
+    fn query(sql: str, params: Vec<artery.Value>) -> Vec<artery.Row> fails { artery.BindingError };
+    fn rows(sql: str, params: Vec<artery.Value>) -> artery.Rows fails { artery.BindingError };
+}
+
+priv fn rw_sample() -> artery.Rows {
+    artery.Rows.of(["slug", "views", "score", "draft", "published", "likes"], [
+        [artery.Value.Text { value: "first" }, artery.Value.Int { value: 3 }, artery.Value.Real { value: 1.5 }, artery.Value.Int { value: 0 }, artery.Value.Text { value: "2026-12-01" }, artery.Value.Int { value: 9 }],
+        [artery.Value.Text { value: "naïve <café>" }, artery.Value.Int { value: -2 }, artery.Value.Int { value: 4 }, artery.Value.Int { value: 1 }, artery.Value.Null, artery.Value.Null],
+    ])
+}
+
+test "rows keep the columns once and read values in place" {
+    let r = rw_sample()
+    assert r.len() == 2
+    assert r.columns == ["slug", "views", "score", "draft", "published", "likes"]
+    assert r.text(0, "slug") == "first"
+    assert r.text(1, "slug") == "naïve <café>"
+    assert r.text(1, "views") == "-2"
+    assert r.int(1, "views") == -2
+    assert r.real(0, "score") == 1.5
+    assert r.real(1, "score") == 4.0
+    assert r.is_null(1, "published") && !r.is_null(0, "published")
+    assert r.is_null(0, "nope") && r.text(0, "nope") == "" && r.text(5, "slug") == ""
+    assert r.value(0, "published") == artery.Value.Text { value: "2026-12-01" }
+    assert r.column("draft") == .Some(3)
+    let rows: Vec<artery.Row> = r.to_rows()
+    assert rows.len() == 2 && rows[1].text("slug") == "naïve <café>" && rows[0].int("likes") == 9
+    let back = artery.Rows.from(rows)
+    assert back.text(1, "slug") == "naïve <café>" && back.int(0, "views") == 3
+    assert artery.Rows.from([]).len() == 0
+}
+
+test "the wire format round-trips, blobs too, and refuses truncated bytes" {
+    let bytes: Vec<u8> = artery.encode_rows(["id", "data"], [artery.Value.Int { value: 7 }, artery.Value.Blob { value: [0u8, 255u8] }, artery.Value.Int { value: 8 }, artery.Value.Text { value: "x" }])
+    let r = artery.rows_from_wire(bytes.clone())?
+    assert r.len() == 2
+    assert r.value(0, "data") == artery.Value.Blob { value: [0u8, 255u8] }
+    assert r.text(1, "data") == "x"
+    let short: bool = try { let _ = artery.rows_from_wire(bytes[0..bytes.len() - 1].to_vec())?; false } catch { std.Malformed { .. } => true }
+    assert short
+    assert artery.decode_rows(bytes)?[1].int("id") == 8
+}
+
+test "@derive(artery.FromRow) maps each row to a struct by column name" {
+    let posts: Vec<artery.RwPost> = rw_sample().all()?
+    assert posts == [
+        artery.RwPost { slug: "first", views: 3, score: 1.5, draft: false, published: .Some("2026-12-01"), likes: .Some(9) },
+        artery.RwPost { slug: "naïve <café>", views: -2, score: 4.0, draft: true, published: .None, likes: .None },
+    ]
+    let one: Option<artery.RwPost> = rw_sample().first()?
+    assert one is .Some(p) && p.slug == "first"
+    let none: Option<artery.RwPost> = artery.Rows.of(["slug"], []).first()?
+    assert none is .None
+    // Columns in another order, found by name.
+    let swapped = artery.Rows.of(["likes", "published", "draft", "score", "views", "slug"], [[artery.Value.Null, artery.Value.Null, artery.Value.Int { value: 0 }, artery.Value.Real { value: 0.5 }, artery.Value.Int { value: 1 }, artery.Value.Text { value: "s" }]])
+    let p: artery.RwPost = artery.RwPost.from_row(swapped, 0)?
+    assert p.slug == "s" && p.views == 1 && p.score == 0.5
+}
+
+test "a missing column, a null, or another type fails with the field it was for" {
+    let missing: str = try { let _: Vec<artery.RwPost> = artery.Rows.of(["slug"], [[artery.Value.Text { value: "a" }]]).all()?; "" } catch { artery.BindingError { reason, .. } => reason }
+    assert missing == "the result has no column `views` for artery.RwPost.views (its columns: slug)"
+    let cols: Vec<str> = ["slug", "views", "score", "draft", "published", "likes"]
+    let null_slug: str = try { let _ = artery.RwPost.from_row(artery.Rows.of(cols, [[artery.Value.Null, artery.Value.Int { value: 1 }, artery.Value.Real { value: 1.0 }, artery.Value.Int { value: 0 }, artery.Value.Null, artery.Value.Null]]), 0)?; "" } catch { artery.BindingError { reason, .. } => reason }
+    assert null_slug == "column `slug` is null in row 0, but artery.RwPost.slug is str; make the field an Option"
+    let text_views: str = try { let _ = artery.RwPost.from_row(artery.Rows.of(cols, [[artery.Value.Text { value: "a" }, artery.Value.Text { value: "1" }, artery.Value.Real { value: 1.0 }, artery.Value.Int { value: 0 }, artery.Value.Null, artery.Value.Null]]), 0)?; "" } catch { artery.BindingError { reason, .. } => reason }
+    assert text_views == "column `views` is text in row 0, but artery.RwPost.views is i64"
+    let past: bool = try { let _ = artery.RwPost.from_row(rw_sample(), 2)?; false } catch { artery.BindingError { .. } => true }
+    assert past
+}
+
+test "a D1 service's rows op answers the fake's canned rows" {
+    provide { artery.Testing, artery.RwDb.Memory } {
+        artery.D1Control.answer("SELECT slug FROM posts", [artery.Row.of(["slug"], [artery.Value.Text { value: "a" }]), artery.Row.of(["slug"], [artery.Value.Text { value: "b" }])])
+        let r = artery.RwDb.rows("SELECT slug FROM posts", [])?
+        assert r.len() == 2 && r.text(1, "slug") == "b"
+        assert artery.RwDb.query("SELECT slug FROM posts", [])?.len() == 2
+        assert artery.RwDb.rows("SELECT nothing", [])?.len() == 0
+        assert artery.D1Control.log() == ["SELECT slug FROM posts", "SELECT slug FROM posts", "SELECT nothing"]
+    }
+}

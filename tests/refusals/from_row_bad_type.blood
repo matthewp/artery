@@ -1,0 +1,8 @@
+/// expect: `artery.refusals.Post.tags` can't hold a column
+namespace artery.refusals
+
+@derive(artery.FromRow)
+pub struct artery.refusals.Post {
+    pub slug: str
+    pub tags: Vec<str>
+}

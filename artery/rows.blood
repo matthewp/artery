@@ -1,0 +1,401 @@
+/// Statement results, read in place: `artery.Rows` holds the columns once and every row's values
+/// as the host sent them, and makes a value only when it's read.
+///
+///     let rows = Db.rows("SELECT slug, title FROM posts ORDER BY id DESC LIMIT 50", [])?
+///     for i in 0..rows.len() { rows.text(i, "title") }
+///
+/// Or straight into structs, one field per column (alias columns in the SQL to match):
+///
+///     @derive(artery.FromRow)
+///     pub struct Post { slug: str, title: str, views: i64, published: Option<str> }
+///
+///     let posts: Vec<Post> = Db.rows("SELECT slug, title, views, published_on AS published FROM posts", [])?.all()?
+///
+/// `@derive(artery.FromRow)` writes `Post.from_row(rows, i)`; `rows.all()` maps every row and
+/// `rows.first()` the first. A field may be str, i64, u64, f64, bool, Vec<u8> or an Option of
+/// one; a column that's missing, null for a field that isn't an Option, or of another type
+/// fails with `artery.BindingError`.
+namespace artery
+
+/// A statement's rows. `columns` are the result's column names; `data` and `cells` are the
+/// host's bytes and where each value sits in them (read them through the methods).
+pub struct artery.Rows {
+    pub columns: Vec<str> = []
+    pub data: Vec<u8> = []
+    pub cells: Vec<u64> = []
+}
+
+/// How many rows.
+pub fn artery.Rows.len(r: artery.Rows) -> u64 {
+    if r.columns.len() == 0 { 0 } else { r.cells.len() / (2 * r.columns.len()) }
+}
+
+/// The position of column `name`, if the result has one.
+pub fn artery.Rows.column(r: artery.Rows, name: str) -> Option<u64> {
+    for c in 0..r.columns.len() { if r.columns[c] == name { return .Some(c) } }
+    .None
+}
+
+// A cell's two words: tag | length << 8, then the payload (an integer's or a real's bits, or
+// where a text or blob starts in `data`).
+priv fn rw_tag_of(r: artery.Rows, i: u64, c: u64) -> u64 {
+    let k: u64 = 2 * (i * r.columns.len() + c)
+    if c >= r.columns.len() || k + 1 >= r.cells.len() { return 0 }
+    r.cells[k] & 255
+}
+
+priv fn rw_len_of(r: artery.Rows, i: u64, c: u64) -> u64 {
+    r.cells[2 * (i * r.columns.len() + c)] >> 8
+}
+
+priv fn rw_word_of(r: artery.Rows, i: u64, c: u64) -> u64 {
+    r.cells[2 * (i * r.columns.len() + c) + 1]
+}
+
+priv fn rw_text_of(r: artery.Rows, i: u64, c: u64) -> str {
+    let at: u64 = rw_word_of(r, i, c)
+    std.text.from_utf8_lossy(r.data[at..at + rw_len_of(r, i, c)])
+}
+
+priv fn rw_bytes_of(r: artery.Rows, i: u64, c: u64) -> Vec<u8> {
+    let at: u64 = rw_word_of(r, i, c)
+    r.data[at..at + rw_len_of(r, i, c)].to_vec()
+}
+
+/// The value in row `i`, column number `c` (`Null` past the end).
+pub fn artery.Rows.value_at(r: artery.Rows, i: u64, c: u64) -> artery.Value {
+    match rw_tag_of(r, i, c) {
+        1 => artery.Value.Int { value: rw_word_of(r, i, c).to_i64() },
+        2 => artery.Value.Real { value: std.f64.from_bits(rw_word_of(r, i, c)) },
+        3 => artery.Value.Text { value: rw_text_of(r, i, c) },
+        4 => artery.Value.Blob { value: rw_bytes_of(r, i, c) },
+        _ => artery.Value.Null,
+    }
+}
+
+/// The value in row `i`, column `name` (`Null` when there is no such column or row).
+pub fn artery.Rows.value(r: artery.Rows, i: u64, name: str) -> artery.Value {
+    match r.column(name) {
+        .Some(c) => r.value_at(i, c),
+        .None => artery.Value.Null,
+    }
+}
+
+/// Row `i`, column `name` as text: text as is, integers in decimal, `""` otherwise (as
+/// `artery.Row.text`).
+pub fn artery.Rows.text(r: artery.Rows, i: u64, name: str) -> str {
+    let .Some(c) = r.column(name) else { return "" }
+    match rw_tag_of(r, i, c) {
+        3 => rw_text_of(r, i, c),
+        1 => "${rw_word_of(r, i, c).to_i64()}",
+        _ => "",
+    }
+}
+
+/// Row `i`, column `name` as an integer (0 for null or a non-integer).
+pub fn artery.Rows.int(r: artery.Rows, i: u64, name: str) -> i64 {
+    let .Some(c) = r.column(name) else { return 0 }
+    if rw_tag_of(r, i, c) == 1 { rw_word_of(r, i, c).to_i64() } else { 0 }
+}
+
+/// Row `i`, column `name` as a real (integers converted; 0 for anything else).
+pub fn artery.Rows.real(r: artery.Rows, i: u64, name: str) -> f64 {
+    let .Some(c) = r.column(name) else { return 0.0 }
+    match rw_tag_of(r, i, c) {
+        2 => std.f64.from_bits(rw_word_of(r, i, c)),
+        1 => rw_word_of(r, i, c).to_i64().to_f64(),
+        _ => 0.0,
+    }
+}
+
+/// Whether row `i`'s column `name` is null (or missing).
+pub fn artery.Rows.is_null(r: artery.Rows, i: u64, name: str) -> bool {
+    let .Some(c) = r.column(name) else { return true }
+    rw_tag_of(r, i, c) == 0
+}
+
+/// Row `i` as an `artery.Row`.
+pub fn artery.Rows.row(r: artery.Rows, i: u64) -> artery.Row {
+    let values: Vec<artery.Value> = []
+    for c in 0..r.columns.len() { values.push(r.value_at(i, c)) }
+    artery.Row { columns: r.columns.clone(), values }
+}
+
+/// Every row as an `artery.Row`.
+pub fn artery.Rows.to_rows(r: artery.Rows) -> Vec<artery.Row> {
+    let out: Vec<artery.Row> = []
+    for i in 0..r.len() { out.push(r.row(i)) }
+    out
+}
+
+/// Rows for tests and fakes: `artery.Rows.of(["id", "title"], [[artery.Value.Int { value: 1 }, artery.Value.Text { value: "hi" }]])`.
+pub fn artery.Rows.of(columns: Vec<str>, rows: Vec<Vec<artery.Value>>) -> artery.Rows {
+    let flat: Vec<artery.Value> = []
+    for row in rows {
+        for c in 0..columns.len() { flat.push(if c < row.len() { row[c].clone() } else { artery.Value.Null }) }
+    }
+    artery.rows_from_wire(artery.encode_rows(columns, flat)) ?? artery.Rows { columns: columns.clone() }
+}
+
+/// The same rows as a `Vec<artery.Row>` (each row's columns as in the first row).
+pub fn artery.Rows.from(rows: Vec<artery.Row>) -> artery.Rows {
+    if rows.len() == 0 { return artery.Rows {} }
+    let values: Vec<Vec<artery.Value>> = []
+    for row in rows { values.push(row.values.clone()) }
+    artery.Rows.of(rows[0].columns, values)
+}
+
+/// Every row as a `T` (`@derive(artery.FromRow)`).
+pub fn artery.Rows.all<T: artery.FromRow>(r: artery.Rows) -> Vec<T> fails { artery.BindingError } {
+    let out: Vec<T> = []
+    for i in 0..r.len() {
+        let v: T = artery.FromRow.from_row(r, i)?
+        out.push(v)
+    }
+    out
+}
+
+/// The first row as a `T`, if there is one.
+pub fn artery.Rows.first<T: artery.FromRow>(r: artery.Rows) -> Option<T> fails { artery.BindingError } {
+    if r.len() == 0 { return .None }
+    let v: T = artery.FromRow.from_row(r, 0)?
+    .Some(v)
+}
+
+// --- Wire format -------------------------------------------------------------------------------
+//
+// u32 column count, the columns (u32 length + UTF-8), u32 row count; then each value, row by
+// row: a tag byte and 0 null; 1 int, i64 LE; 2 real, f64 bits LE; 3 text and 4 blob, u32 LE
+// length. Then the bytes of every text and blob, in the same order, back to back.
+
+/// `values` (row by row, `columns.len()` a row) in the rows wire format.
+pub fn artery.encode_rows(columns: Vec<str>, values: Vec<artery.Value>) -> Vec<u8> {
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    out.push_u32_le(columns.len().to_u32())
+    for c in columns { out.push_u32_le(c.len().to_u32()); out.push_str(c) }
+    let n: u64 = if columns.len() == 0 { 0 } else { values.len() / columns.len() }
+    out.push_u32_le(n.to_u32())
+    let tail: std.bytes.Bytes = std.bytes.Bytes.new()
+    for v in values {
+        match v {
+            artery.Value.Null => out.push_byte(0),
+            artery.Value.Int { value } => { out.push_byte(1); out.push_u64_le(value.to_u64()) },
+            artery.Value.Real { value } => { out.push_byte(2); out.push_u64_le(value.to_bits()) },
+            artery.Value.Text { value } => { out.push_byte(3); out.push_u32_le(value.len().to_u32()); tail.push_str(value) },
+            artery.Value.Blob { value } => { out.push_byte(4); out.push_u32_le(value.len().to_u32()); tail.push_bytes(value) },
+        }
+    }
+    out.push_bytes(tail.view_of())
+    out.into_vec()
+}
+
+/// The rows in `b` (taken, not copied: the texts are read from it in place).
+pub fn artery.rows_from_wire(move b: Vec<u8>) -> artery.Rows fails { std.Malformed } {
+    let at: u64 = 0
+    let ncols: u64 = artery.wire_u32(b, mut at)?
+    let columns: Vec<str> = []
+    for _ in 0..ncols { columns.push(artery.wire_str(b, mut at)?) }
+    let nrows: u64 = artery.wire_u32(b, mut at)?
+    let cells: Vec<u64> = std.Vec.with_capacity<u64>(2 * nrows * ncols)
+    let blob: u64 = 0
+    for _ in 0..nrows * ncols {
+        if at >= b.len() { fail std.Malformed { at } }
+        let tag: u64 = b[at].to_u64()
+        at += 1
+        if tag == 0 { cells.push(0); cells.push(0) }
+        else if tag == 1 || tag == 2 { cells.push(tag); cells.push(artery.wire_u64(b, mut at)?) }
+        else if tag == 3 || tag == 4 {
+            let n: u64 = artery.wire_u32(b, mut at)?
+            cells.push(tag | (n << 8))
+            cells.push(blob)
+            blob += n
+        } else { fail std.Malformed { at: at - 1 } }
+    }
+    if at + blob != b.len() { fail std.Malformed { at } }
+    // Text and blob places are relative to where their bytes start.
+    for k in 0..nrows * ncols {
+        let t: u64 = cells[2 * k] & 255
+        if t == 3 || t == 4 { cells[2 * k + 1] = cells[2 * k + 1] + at }
+    }
+    artery.Rows { columns, data: b, cells }
+}
+
+// --- @derive(artery.FromRow) ---------------------------------------------------------------------
+
+/// A struct made from a result row, one field per column of the same name:
+/// `@derive(artery.FromRow) pub struct Post { slug: str, views: i64, published: Option<str> }`.
+/// See the namespace doc above.
+@deriver(
+    artery.derive_from_row,
+    uses: [
+        artery.row_str, artery.row_i64, artery.row_u64, artery.row_f64, artery.row_bool, artery.row_bytes,
+        artery.row_opt_str, artery.row_opt_i64, artery.row_opt_u64, artery.row_opt_f64, artery.row_opt_bool, artery.row_opt_bytes,
+    ],
+)
+pub trait FromRow {
+    fn from_row(rows: artery.Rows, i: u64) -> Self fails { artery.BindingError }
+}
+
+/// Column `name` (the field's; `hint` is its place in the struct, tried first), or why not.
+priv fn rw_row_col(r: artery.Rows, i: u64, hint: u64, name: str, owner: str) -> u64 fails { artery.BindingError } {
+    let c: u64 = if hint < r.columns.len() && r.columns[hint] == name { hint } else {
+        match r.column(name) {
+            .Some(c) => c,
+            .None => fail artery.BindingError { binding: owner.clone(), reason: "the result has no column `$name` for $owner.$name (its columns: ${std.text.join(r.columns, ", ")})" },
+        }
+    }
+    if 2 * (i * r.columns.len() + c) + 1 >= r.cells.len() { fail artery.BindingError { binding: owner.clone(), reason: "row $i is past the last (${r.len()} rows)" } }
+    c
+}
+
+priv fn rw_row_kind(t: u64) -> str {
+    if t == 0 { "null" } else if t == 1 { "an integer" } else if t == 2 { "a real" } else if t == 3 { "text" } else { "a blob" }
+}
+
+priv fn rw_row_wrong(r: artery.Rows, i: u64, c: u64, name: str, owner: str, want: str) -> artery.BindingError {
+    let t: u64 = rw_tag_of(r, i, c)
+    let hint: str = if t == 0 { "; make the field an Option" } else { "" }
+    artery.BindingError { binding: owner.clone(), reason: "column `$name` is ${rw_row_kind(t)} in row $i, but $owner.$name is $want$hint" }
+}
+
+pub fn artery.row_str(r: artery.Rows, i: u64, hint: u64, name: str, owner: str) -> str fails { artery.BindingError } {
+    let c: u64 = rw_row_col(r, i, hint, name, owner)?
+    if rw_tag_of(r, i, c) != 3 { fail rw_row_wrong(r, i, c, name, owner, "str") }
+    rw_text_of(r, i, c)
+}
+
+pub fn artery.row_i64(r: artery.Rows, i: u64, hint: u64, name: str, owner: str) -> i64 fails { artery.BindingError } {
+    let c: u64 = rw_row_col(r, i, hint, name, owner)?
+    if rw_tag_of(r, i, c) != 1 { fail rw_row_wrong(r, i, c, name, owner, "i64") }
+    rw_word_of(r, i, c).to_i64()
+}
+
+pub fn artery.row_u64(r: artery.Rows, i: u64, hint: u64, name: str, owner: str) -> u64 fails { artery.BindingError } {
+    let c: u64 = rw_row_col(r, i, hint, name, owner)?
+    if rw_tag_of(r, i, c) != 1 || rw_word_of(r, i, c).to_i64() < 0 { fail rw_row_wrong(r, i, c, name, owner, "u64") }
+    rw_word_of(r, i, c)
+}
+
+pub fn artery.row_f64(r: artery.Rows, i: u64, hint: u64, name: str, owner: str) -> f64 fails { artery.BindingError } {
+    let c: u64 = rw_row_col(r, i, hint, name, owner)?
+    match rw_tag_of(r, i, c) {
+        2 => std.f64.from_bits(rw_word_of(r, i, c)),
+        1 => rw_word_of(r, i, c).to_i64().to_f64(),
+        _ => fail rw_row_wrong(r, i, c, name, owner, "f64"),
+    }
+}
+
+/// SQLite has no booleans: 0 is false, any other integer true.
+pub fn artery.row_bool(r: artery.Rows, i: u64, hint: u64, name: str, owner: str) -> bool fails { artery.BindingError } {
+    let c: u64 = rw_row_col(r, i, hint, name, owner)?
+    if rw_tag_of(r, i, c) != 1 { fail rw_row_wrong(r, i, c, name, owner, "bool") }
+    rw_word_of(r, i, c) != 0
+}
+
+pub fn artery.row_bytes(r: artery.Rows, i: u64, hint: u64, name: str, owner: str) -> Vec<u8> fails { artery.BindingError } {
+    let c: u64 = rw_row_col(r, i, hint, name, owner)?
+    match rw_tag_of(r, i, c) {
+        4 => rw_bytes_of(r, i, c),
+        3 => rw_bytes_of(r, i, c),
+        _ => fail rw_row_wrong(r, i, c, name, owner, "Vec<u8>"),
+    }
+}
+
+priv fn rw_row_null(r: artery.Rows, i: u64, hint: u64, name: str, owner: str) -> bool fails { artery.BindingError } {
+    let c: u64 = rw_row_col(r, i, hint, name, owner)?
+    rw_tag_of(r, i, c) == 0
+}
+
+pub fn artery.row_opt_str(r: artery.Rows, i: u64, hint: u64, name: str, owner: str) -> Option<str> fails { artery.BindingError } {
+    if rw_row_null(r, i, hint, name, owner)? { return .None }
+    .Some(artery.row_str(r, i, hint, name, owner)?)
+}
+pub fn artery.row_opt_i64(r: artery.Rows, i: u64, hint: u64, name: str, owner: str) -> Option<i64> fails { artery.BindingError } {
+    if rw_row_null(r, i, hint, name, owner)? { return .None }
+    .Some(artery.row_i64(r, i, hint, name, owner)?)
+}
+pub fn artery.row_opt_u64(r: artery.Rows, i: u64, hint: u64, name: str, owner: str) -> Option<u64> fails { artery.BindingError } {
+    if rw_row_null(r, i, hint, name, owner)? { return .None }
+    .Some(artery.row_u64(r, i, hint, name, owner)?)
+}
+pub fn artery.row_opt_f64(r: artery.Rows, i: u64, hint: u64, name: str, owner: str) -> Option<f64> fails { artery.BindingError } {
+    if rw_row_null(r, i, hint, name, owner)? { return .None }
+    .Some(artery.row_f64(r, i, hint, name, owner)?)
+}
+pub fn artery.row_opt_bool(r: artery.Rows, i: u64, hint: u64, name: str, owner: str) -> Option<bool> fails { artery.BindingError } {
+    if rw_row_null(r, i, hint, name, owner)? { return .None }
+    .Some(artery.row_bool(r, i, hint, name, owner)?)
+}
+pub fn artery.row_opt_bytes(r: artery.Rows, i: u64, hint: u64, name: str, owner: str) -> Option<Vec<u8>> fails { artery.BindingError } {
+    if rw_row_null(r, i, hint, name, owner)? { return .None }
+    .Some(artery.row_bytes(r, i, hint, name, owner)?)
+}
+
+priv fn rw_rrefuse(field: str, reason: str) -> std.meta.Refused {
+    std.meta.Refused { field: field.clone(), reason: reason.clone() }
+}
+
+/// Which helper reads a field of type `ty` (`opt` for an Option of it), or None.
+priv fn rw_reader_for(s: std.meta.Schema, ty: std.meta.Ty) -> Option<str> {
+    match std.meta.ty_node(s, ty) {
+        std.meta.TyNode.Str | std.meta.TyNode.Text { .. } => .Some("str"),
+        std.meta.TyNode.Bool => .Some("bool"),
+        std.meta.TyNode.Scalar { kind } => match kind {
+            std.meta.Scalar.I64 => .Some("i64"),
+            std.meta.Scalar.U64 => .Some("u64"),
+            std.meta.Scalar.F64 => .Some("f64"),
+            _ => .None,
+        },
+        std.meta.TyNode.Named { .. } => {
+            if std.meta.instance_item(s, ty, "std.Vec") is .Some(e) {
+                if std.meta.ty_node(s, e) is std.meta.TyNode.Scalar { kind: std.meta.Scalar.U8 } { return .Some("bytes") }
+            }
+            .None
+        },
+        _ => .None,
+    }
+}
+
+priv fn rw_build_from_row(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let info = std.meta.def_info(s, s.target)
+    let owner: str = if info.path.len() > 0 { info.path.clone() } else { info.name.clone() }
+    let fields: Vec<std.meta.Field> = match info.shape {
+        std.meta.DefShape.Struct { linear: false, fields } => fields,
+        _ => fail rw_rrefuse("", "`artery.FromRow` is derived for a struct with one field per column, like `pub struct Post { slug: str, views: i64 }`"),
+    }
+    if fields.len() == 0 { fail rw_rrefuse("", "`$owner` has no fields: give it one per column it reads") }
+    let b = std.meta.builder(s)
+    let rows: std.meta.Expr = std.meta.param(mut b, 0u32)
+    let i: std.meta.Expr = std.meta.param(mut b, 1u32)
+    let inits: Vec<std.meta.FieldInit> = []
+    for k in 0..fields.len() {
+        let f = fields[k]
+        let (kind, opt) = match rw_reader_for(s, f.ty) {
+            .Some(r) => (r, false),
+            .None => match std.meta.instance_item(s, f.ty, "std.Option") {
+                .Some(inner) => match rw_reader_for(s, inner) {
+                    .Some(r) => (r, true),
+                    .None => fail rw_rrefuse(f.name, "`$owner.${f.name}` can't hold a column: use str, i64, u64, f64, bool, Vec<u8> or an Option of one"),
+                },
+                .None => fail rw_rrefuse(f.name, "`$owner.${f.name}` can't hold a column: use str, i64, u64, f64, bool, Vec<u8> or an Option of one"),
+            },
+        }
+        let helper: std.meta.Def = std.meta.declared_use(s, if opt { "artery.row_opt_$kind" } else { "artery.row_$kind" })?
+        let hint: std.meta.Expr = std.meta.u64_lit(mut b, k)
+        let name: std.meta.Expr = std.meta.str_lit(mut b, f.name)
+        let who: std.meta.Expr = std.meta.str_lit(mut b, owner)
+        let value: std.meta.Expr = quote { $helper($rows, $i, $hint, $name, $who)? }
+        inits.push(std.meta.FieldInit { name: f.name.clone(), value })
+    }
+    let body: std.meta.Expr = std.meta.push_expr(mut b, std.meta.ExprNode.StructInit { ty: s.target, type_args: [], fields: inits })
+    std.meta.emit_one(b, "from_row", std.meta.OverflowMode.Default, body)
+}
+
+@budget(max_steps: 2000000)
+pub fn artery.derive_from_row(s: std.meta.Schema) -> std.meta.DerivePlan {
+    try {
+        rw_build_from_row(s)?
+    } catch {
+        std.meta.Refused { field, reason } => std.meta.DerivePlan.Refuse { field, reason },
+    }
+}

@@ -3,11 +3,13 @@
 ///     @derive(artery.D1) @artery.binding("DB")
 ///     pub service Db {
 ///         fn query(sql: str, params: Vec<artery.Value>) -> Vec<artery.Row> fails { artery.BindingError };
+///         fn rows(sql: str, params: Vec<artery.Value>) -> artery.Rows fails { artery.BindingError };
 ///         fn run(sql: str, params: Vec<artery.Value>) -> artery.D1Run fails { artery.BindingError };
 ///     }
 ///
 ///     let rows = Db.query("SELECT id, title FROM notes WHERE id = ?", [artery.Value.Int { value: id }])?
 ///     for row in rows { row.text("title") }
+///     let notes: Vec<Note> = Db.rows("SELECT id, title FROM notes", [])?.all()?   // @derive(artery.FromRow) Note
 ///     let r = Db.run("INSERT INTO notes (title) VALUES (?)", [artery.Value.Text { value: title }])?
 ///
 /// `Db.Live` calls `env.DB.prepare(sql).bind(...)` on the Worker. `Db.Memory` goes to
@@ -51,6 +53,8 @@ pub trait D1 {}
 pub service artery.D1Host {
     /// The rows `sql` (with `?` placeholders bound to `params`) returns.
     fn query(binding: str, sql: str, params: Vec<artery.Value>) -> Vec<artery.Row> fails { artery.BindingError };
+    /// The same, read in place (`artery.Rows`: the columns once, no value made until read).
+    fn rows(binding: str, sql: str, params: Vec<artery.Value>) -> artery.Rows fails { artery.BindingError };
     /// Runs a statement that returns no rows (INSERT, UPDATE, DELETE, DDL).
     fn run(binding: str, sql: str, params: Vec<artery.Value>) -> artery.D1Run fails { artery.BindingError };
 }
@@ -58,6 +62,7 @@ pub service artery.D1Host {
 /// The same operations for `.Memory` layers; `artery.D1Memory.Fake` implements it.
 pub service artery.D1Memory {
     fn query(binding: str, sql: str, params: Vec<artery.Value>) -> Vec<artery.Row> fails { artery.BindingError };
+    fn rows(binding: str, sql: str, params: Vec<artery.Value>) -> artery.Rows fails { artery.BindingError };
     fn run(binding: str, sql: str, params: Vec<artery.Value>) -> artery.D1Run fails { artery.BindingError };
 }
 
@@ -122,6 +127,15 @@ pub layer artery.D1Memory.Fake: artery.D1Memory, artery.D1Control {
         }
         got
     }
+    fn rows(binding: str, sql: str, params: Vec<artery.Value>) -> artery.Rows fails { artery.BindingError } {
+        let _ = binding
+        let got: Vec<artery.Row> = []
+        std.sync.Shared.with_mutex<D1FakeState, ()>(state) { mut st =>
+            st.log.push(artery.d1_describe(sql, params))
+            got = st.answers.lookup(sql) ?? []
+        }
+        artery.Rows.from(got)
+    }
     fn run(binding: str, sql: str, params: Vec<artery.Value>) -> artery.D1Run fails { artery.BindingError } {
         let _ = binding
         std.sync.Shared.with_mutex<D1FakeState, ()>(state) { mut st => st.log.push(artery.d1_describe(sql, params)) }
@@ -155,8 +169,8 @@ pub fn artery.d1_describe(sql: str, params: Vec<artery.Value>) -> str {
 // ── Wire format (the shim's side is js/shim.mjs) ──────────────────────────────────────────
 //
 // A value is a tag byte then its payload: 0 null; 1 int, i64 LE; 2 real, f64 bits LE; 3 text and
-// 4 blob, u32 LE length then bytes. Params cross as u32 count then values; rows come back as
-// u32 column count, columns (u32 length + UTF-8), u32 row count, then values row by row. A run
+// 4 blob, u32 LE length then bytes. Params cross as u32 count then values. Rows come back in the
+// rows format of artery/rows.blood (columns once, then tags and lengths, then all the text). A run
 // comes back as changes (u64 LE) and last rowid (i64 LE).
 
 priv fn put_u64(mut out: std.bytes.Bytes, v: u64) {
@@ -234,19 +248,9 @@ pub fn artery.decode_values(b: [u8]) -> Vec<artery.Value> fails { std.Malformed 
     out
 }
 
+/// Rows in the rows wire format (`artery/rows.blood`) as `artery.Row`s.
 pub fn artery.decode_rows(b: [u8]) -> Vec<artery.Row> fails { std.Malformed } {
-    let at: u64 = 0
-    let ncols: u64 = artery.wire_u32(b, mut at)?
-    let columns: Vec<str> = []
-    for _ in 0..ncols { columns.push(artery.wire_str(b, mut at)?) }
-    let nrows: u64 = artery.wire_u32(b, mut at)?
-    let rows: Vec<artery.Row> = []
-    for _ in 0..nrows {
-        let values: Vec<artery.Value> = []
-        for _ in 0..ncols { values.push(rd_value(b, mut at)?) }
-        rows.push(artery.Row { columns: columns.clone(), values })
-    }
-    rows
+    artery.rows_from_wire(b.to_vec())?.to_rows()
 }
 
 pub fn artery.decode_run(b: [u8]) -> artery.D1Run fails { std.Malformed } {

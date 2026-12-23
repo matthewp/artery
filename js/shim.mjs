@@ -127,12 +127,60 @@ function encodeValue(o, x) {
   else o.u8(4).bytes(x instanceof ArrayBuffer ? new Uint8Array(x) : new Uint8Array(x.buffer ?? x, x.byteOffset ?? 0, x.byteLength ?? x.length));
 }
 
+// Rows (artery/rows.blood): the columns once, then each value's tag and payload (a text or
+// blob only its length), then every text and blob back to back. All the text is encoded in one
+// encodeInto: when it's ASCII (written === length), the UTF-16 lengths already written are the
+// byte lengths; otherwise they are worked out again.
+function utf8Length(s) {
+  let n = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c < 0x80) n += 1;
+    else if (c < 0x800) n += 2;
+    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length && (s.charCodeAt(i + 1) & 0xfc00) === 0xdc00) { n += 4; i++; }
+    else n += 3;
+  }
+  return n;
+}
+const asBytes = (x) => (x instanceof Uint8Array ? x : x instanceof ArrayBuffer ? new Uint8Array(x) : new Uint8Array(x.buffer ?? x, x.byteOffset ?? 0, x.byteLength ?? x.length));
 function encodeRows(columns, rows) {
-  const o = new Out();
+  const o = new Out(512);
   o.u32(columns.length);
   for (const c of columns) o.str(c);
   o.u32(rows.length);
-  for (const r of rows) for (const x of r) encodeValue(o, x);
+  const texts = [], at = [];
+  let blobs = null, units = 0;
+  for (const r of rows) {
+    for (let j = 0; j < r.length; j++) {
+      const x = r[j];
+      if (typeof x === "string") { o.u8(3); at.push(o.n); o.u32(x.length); texts.push(x); units += x.length; }
+      else if (typeof x === "number") {
+        if (Number.isInteger(x) && x >= 0 && x <= 0xffffffff) { o.room(9); o.b[o.n] = 1; o.v.setUint32(o.n + 1, x, true); o.v.setUint32(o.n + 5, 0, true); o.n += 9; }
+        else if (Number.isInteger(x)) o.u8(1).i64(x);
+        else o.u8(2).f64(x);
+      }
+      else if (x === null || x === undefined) o.u8(0);
+      else if (typeof x === "bigint") o.u8(1).i64(x);
+      else { const b = asBytes(x); o.u8(4); at.push(o.n); o.u32(b.length); texts.push(b); (blobs ??= new Set()).add(texts.length - 1); }
+    }
+  }
+  if (!texts.length) return o.done();
+  if (!blobs) {
+    const all = texts.length === 1 ? texts[0] : texts.join("");
+    o.room(3 * all.length);
+    const w = enc.encodeInto(all, o.b.subarray(o.n)).written;
+    o.n += w;
+    if (w !== units) for (let k = 0; k < texts.length; k++) o.v.setUint32(at[k], utf8Length(texts[k]), true);
+    return o.done();
+  }
+  for (let k = 0; k < texts.length; k++) {
+    const t = texts[k];
+    if (blobs.has(k)) { o.room(t.length); o.b.set(t, o.n); o.n += t.length; continue; }
+    o.room(3 * t.length);
+    const w = t.length ? enc.encodeInto(t, o.b.subarray(o.n)).written : 0;
+    o.v.setUint32(at[k], w, true);
+    o.n += w;
+  }
   return o.done();
 }
 

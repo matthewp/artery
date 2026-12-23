@@ -124,6 +124,11 @@ pub layer artery.D1Host.Live: artery.D1Host needs { artery.host.Sys } {
         let bytes: Vec<u8> = taken_bytes(n)
         try { artery.decode_rows(bytes)? } catch { std.Malformed { .. } => fail malformed(binding) }
     }
+    fn rows(binding: str, sql: str, params: Vec<artery.Value>) -> artery.Rows fails { artery.BindingError } {
+        let n: i32 = artery.host.Sys.d1(binding, sql, artery.encode_values(params).view_of(), 1)
+        if n < 0 { fail failed(binding, n) }
+        try { artery.rows_from_wire(taken_bytes(n))? } catch { std.Malformed { .. } => fail malformed(binding) }
+    }
     fn run(binding: str, sql: str, params: Vec<artery.Value>) -> artery.D1Run fails { artery.BindingError } {
         let n: i32 = artery.host.Sys.d1(binding, sql, artery.encode_values(params).view_of(), 0)
         if n < 0 { fail failed(binding, n) }
@@ -247,6 +252,11 @@ pub layer artery.Storage.Live: artery.Storage needs { artery.host.Sys } {
         if n < 0 { fail failed(obj.binding, n) }
         let bytes: Vec<u8> = taken_bytes(n)
         try { artery.decode_rows(bytes)? } catch { std.Malformed { .. } => fail malformed(obj.binding) }
+    }
+    fn rows(obj: artery.Durable, query: str, params: Vec<artery.Value>) -> artery.Rows fails { artery.BindingError } {
+        let n: i32 = artery.host.Sys.st_sql(who(obj), query, artery.encode_values(params).view_of(), 1)
+        if n < 0 { fail failed(obj.binding, n) }
+        try { artery.rows_from_wire(taken_bytes(n))? } catch { std.Malformed { .. } => fail malformed(obj.binding) }
     }
     fn exec(obj: artery.Durable, query: str, params: Vec<artery.Value>) -> artery.D1Run fails { artery.BindingError } {
         let n: i32 = artery.host.Sys.st_sql(who(obj), query, artery.encode_values(params).view_of(), 0)

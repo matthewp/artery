@@ -16,6 +16,7 @@ pub struct Layout {
     content: artery.SafeHtml
 }
 
+@derive(artery.FromRow)
 pub struct blog.Item {
     pub slug: str
     pub title: str
@@ -65,11 +66,20 @@ pub struct MissingPage {
     slug: str
 }
 
+/// One post, as the post page reads it.
+@derive(artery.FromRow)
+pub struct blog.Post {
+    pub title: str
+    pub author: str
+    pub date: str
+    pub body: str
+}
+
 // --- Bindings ------------------------------------------------------------------------------
 
 @derive(artery.D1) @artery.binding("DB")
 pub service blog.Db {
-    fn query(sql: str, params: Vec<artery.Value>) -> Vec<artery.Row> fails { artery.BindingError };
+    fn rows(sql: str, params: Vec<artery.Value>) -> artery.Rows fails { artery.BindingError };
     fn run(sql: str, params: Vec<artery.Value>) -> artery.D1Run fails { artery.BindingError };
 }
 
@@ -105,7 +115,7 @@ pub struct blog.CommentIn {
 }
 
 /// A comment, as sent to every socket on the post.
-@derive(std.Json)
+@derive(std.Json, artery.FromRow)
 pub struct blog.Comment {
     pub id: i64
     pub author: str
@@ -143,32 +153,24 @@ pub layer blog.App.Live: blog.App needs { blog.Db } {
     }
 
     fn index() -> artery.Response fails { artery.BindingError } {
-        let rows: Vec<artery.Row> = blog.Db.query(
-            "SELECT slug, title, author, published_on, summary FROM posts WHERE published_on IS NOT NULL ORDER BY published_on DESC, id DESC LIMIT 50",
+        let posts: Vec<blog.Item> = blog.Db.rows(
+            "SELECT slug, title, author, published_on AS date, summary FROM posts WHERE published_on IS NOT NULL ORDER BY published_on DESC, id DESC LIMIT 50",
             [],
-        )?
-        let posts: Vec<blog.Item> = []
-        for r in rows {
-            posts.push(blog.Item {
-                slug: r.text("slug"), title: r.text("title"), author: r.text("author"),
-                date: r.text("published_on"), summary: r.text("summary"),
-            })
-        }
+        )?.all()?
         artery.Response.html(200, artery.render(Layout { title: "Latest posts", content: artery.render(IndexPage { posts }) }))
     }
 
     fn post(slug: str) -> artery.Response fails { artery.BindingError } {
-        let rows: Vec<artery.Row> = blog.Db.query(
-            "SELECT title, author, published_on, body FROM posts WHERE slug = ? AND published_on IS NOT NULL",
+        let found: Option<blog.Post> = blog.Db.rows(
+            "SELECT title, author, published_on AS date, body FROM posts WHERE slug = ? AND published_on IS NOT NULL",
             [artery.Value.Text { value: slug.clone() }],
-        )?
-        let .Some(r) = rows.get_view(0) else {
+        )?.first()?
+        let .Some(p) = found else {
             return artery.Response.html(404, artery.render(Layout { title: "Not found", content: artery.render(MissingPage { slug: slug.clone() }) }))
         }
-        let title: str = r.text("title")
-        let body = artery.SafeHtml.trusted(md.to_html_with(r.text("body"), md.Options.gfm()))
-        let page = PostPage { title: title.clone(), author: r.text("author"), date: r.text("published_on"), body }
-        artery.Response.html(200, artery.render(Layout { title, content: artery.render(page) }))
+        let body = artery.SafeHtml.trusted(md.to_html_with(p.body, md.Options.gfm()))
+        let page = PostPage { title: p.title.clone(), author: p.author.clone(), date: p.date.clone(), body }
+        artery.Response.html(200, artery.render(Layout { title: p.title.clone(), content: artery.render(page) }))
     }
 
     fn live(slug: str) -> artery.Response {
@@ -246,14 +248,10 @@ pub layer blog.Comments.Live: blog.Comments needs { artery.Storage, artery.Socke
     }
 
     fn on_connect(thread: artery.Durable, socket: artery.Socket) fails { artery.BindingError } {
-        let rows: Vec<artery.Row> = thread.sql(
+        let recent: Vec<blog.Comment> = thread.rows(
             "SELECT id, author, text FROM (SELECT id, author, text FROM comments ORDER BY id DESC LIMIT 20) ORDER BY id",
             [],
-        )?
-        let recent: Vec<blog.Comment> = []
-        for r in rows {
-            recent.push(blog.Comment { id: r.int("id"), author: r.text("author"), text: r.text("text") })
-        }
+        )?.all()?
         thread.send(socket, std.json.encode(recent))?
     }
 
