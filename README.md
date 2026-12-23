@@ -51,8 +51,10 @@ test "visits count up" {
 
 ## Quick start
 
-Needs [Blood](https://blood-lang.org/) 0.0.19 (installed in `~/.blood`), Clang 16 or newer, and
-Node 24.
+Needs [Blood](https://blood-lang.org/) 0.0.19 (installed in `~/.blood`), Clang 16 or newer with
+`wasm-ld`, and Node 24. [Get started](https://artery.matthew-51c.workers.dev/start) has the
+install commands; the [Reference](https://artery.matthew-51c.workers.dev/reference) lists the API,
+and [CHANGELOG.md](CHANGELOG.md) what changed in each release.
 
 ```sh
 npx artery-workers new hello

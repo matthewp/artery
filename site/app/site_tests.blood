@@ -30,6 +30,22 @@ test "the pages render" {
         }
         assert get("/guide/templates").text_body().contains("<a href=\"/guide/routes\">Routes →</a>")
         assert get("/guide/testing").text_body().contains("<a href=\"/guide/objects\">← Durable Objects</a>")
+        assert get("/start").text_body().contains("curl -fsSLO https://github.com/anomalyco/blood/raw/v0.0.19/tools/install/install.sh &amp;&amp; sh install.sh --version 0.0.19\nexport PATH=<span class=\"s\">&quot;$$HOME/.blood/bin:$$PATH&quot;</span>")
+        assert get("/start").text_body().contains("<h2 id=\"clang\">Installing Clang 16+</h2>")
+        assert get("/start").text_body().contains("npm install artery-workers@latest\nnpx artery test")
+        let reference = get("/reference")
+        assert is_page(reference, 200, "Reference · Artery")
+        assert reference.text_body().contains("<a class=\"here\" href=\"/reference\">Reference</a>")
+        assert reference.text_body().contains("<li><a href=\"#objects\">Durable Objects</a></li>")
+        assert reference.text_body().contains("<dt><code>req.header(name: str) -&gt; Option&lt;str&gt;</code></dt><dd>The first value of a header, any case. Needs <code>artery.RequestData</code>.</dd>")
+        for s in site.reference_sections() {
+            assert reference.text_body().contains("<h2 id=\"${s.id}\">${s.title}</h2>")
+        }
+        assert get("/guide").text_body().contains("<a href=\"/reference\">Reference</a>")
+        let releases = get("/releases")
+        assert is_page(releases, 200, "Releases · Artery")
+        assert releases.text_body().contains("<h2 id=\"v0.1.0\">0.1.0 <span class=\"badge\">2026-12-23</span></h2>")
+        assert get("/").text_body().contains("<a href=\"/releases\">Releases</a>")
     }
 }
 
@@ -58,4 +74,5 @@ test "highlighting escapes and marks" {
     let h = site.highlight("let x: str = \"<b>\" // hi & bye\n@artery.get(\"/\")", " let ")
     assert h.as_str() == "<span class=\"k\">let</span> x: str = <span class=\"s\">&quot;&lt;b&gt;&quot;</span> <span class=\"c\">// hi &amp; bye</span>\n<span class=\"a\">@artery.get</span>(<span class=\"s\">&quot;/&quot;</span>)"
     assert site.highlight("npx artery dev  # local", "").as_str() == "npx artery dev  <span class=\"c\"># local</span>"
+    assert site.ticks("a `b<c>` d").as_str() == "a <code>b&lt;c&gt;</code> d"
 }

@@ -9,11 +9,27 @@ namespace site
 
     <h2>What you need</h2>
     <ul>
-      <li><a href="https://blood-lang.org/">Blood</a> 0.0.19, installed as its site describes (it goes in <code>~/.blood</code>): <code>sh install.sh --version 0.0.19</code> gets that version.</li>
-      <li>Clang 16 or newer, which Blood builds with.</li>
+      <li><a href="https://blood-lang.org/">Blood</a> 0.0.19 (<a href="#blood">below</a>).</li>
+      <li>Clang 16 or newer, and <code>wasm-ld</code> (<a href="#clang">below</a>).</li>
       <li>Node 24, for the command-line tool and Cloudflare's <code>cf</code>.</li>
       <li>A Cloudflare account, to deploy.</li>
     </ul>
+
+    <p>Artery runs wherever Blood does: see <a href="https://github.com/anomalyco/blood#get-started">Blood's install notes</a> for what each system needs.</p>
+
+    <h2 id="blood">Installing Blood</h2>
+    <p><a href="https://blood-lang.org/">Blood</a>'s installer puts the toolchain in <code>~/.blood</code>. This gets version 0.0.19, the one Artery is built with, and puts it on your <code>PATH</code> (add the <code>export</code> line to your shell's profile to keep it there):</p>
+    {blood}
+    <p><code>blood --version</code> should then say 0.0.19.</p>
+
+    <h2 id="clang">Installing Clang 16+</h2>
+    <p>On Linux, Blood needs Clang 16 or newer; on macOS, the Xcode Command Line Tools. Building WebAssembly, which is what a Worker is, also needs <code>wasm-ld</code>, part of LLD. For example:</p>
+    <table>
+      <tr><td>Debian, Ubuntu</td><td><code>sudo apt install clang lld</code>, or a versioned pair such as <code>clang-18 lld-18</code> with <code>/usr/lib/llvm-18/bin</code> on your <code>PATH</code></td></tr>
+      <tr><td>Fedora</td><td><code>sudo dnf install clang lld</code></td></tr>
+      <tr><td>macOS</td><td>The Xcode Command Line Tools (<code>xcode-select --install</code>), and <code>wasm-ld</code> from Homebrew: <code>brew install lld</code></td></tr>
+    </table>
+    <p><code>clang --version</code> and <code>wasm-ld --version</code> should both work.</p>
 
     <h2>1. Make an app</h2>
     {make}
@@ -52,9 +68,15 @@ namespace site
       <tr><td><code>artery dev [args]</code></td><td>Build, run <code>cf dev</code>, and rebuild when <code>app/</code> changes.</td></tr>
       <tr><td><code>artery deploy [args]</code></td><td>Build, then <code>cf deploy</code>.</td></tr>
     </table>
-    <p>Next: the <a href="/guide">guide</a>, starting with <a href="/guide/templates">templates</a>.</p>
+    <h2 id="upgrading">Upgrading</h2>
+    <p>In the app, move to the newest release and run the tests:</p>
+    {upgrade}
+    <p>Artery is pre-alpha, so any 0.x release may change the API: check the <a href="/releases">releases</a> first.</p>
+    <p>Next: the <a href="/guide">guide</a>, starting with <a href="/guide/templates">templates</a>, and the <a href="/reference">reference</a>.</p>
     """)
 pub struct site.StartPage {
+    blood: site.Code
+    upgrade: site.Code
     make: site.Code
     tests: site.Code
     dev: site.Code
@@ -64,6 +86,8 @@ pub struct site.StartPage {
 
 pub fn site.start_page() -> artery.Response {
     let p = site.StartPage {
+        blood: site.shell(BLOOD_INSTALL),
+        upgrade: site.shell("npm install artery-workers@latest\nnpx artery test"),
         make: site.shell("npx artery-workers new hello\ncd hello\nnpm install"),
         tests: site.shell("npx artery test"),
         dev: site.shell("npx artery dev      # http://localhost:8787"),
@@ -72,6 +96,9 @@ pub fn site.start_page() -> artery.Response {
     }
     site.page(.Start, "Get started · Artery", "Install Blood, make an Artery app, test it, run it locally and deploy it to Cloudflare.", artery.render(p))
 }
+
+priv const BLOOD_INSTALL: str = r#"curl -fsSLO https://github.com/anomalyco/blood/raw/v0.0.19/tools/install/install.sh && sh install.sh --version 0.0.19
+export PATH="$HOME/.blood/bin:$PATH""#
 
 priv const CONFIG_TS: str = r#"import { bindings, defineConfig } from "cf/config";
 

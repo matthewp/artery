@@ -1,0 +1,27 @@
+/// Releases: what each version of artery-workers brought, newest first. Keep in step with
+/// CHANGELOG.md in the repository.
+namespace site
+
+@derive(artery.Template)
+@artery.html("""
+    <h1>Releases</h1>
+    <p class="lede">What changed in each version of <code>artery-workers</code>, newest first.</p>
+    <p>Artery is pre-alpha: until 1.0, any 0.x release may change the API. To upgrade an app, see <a href="/start#upgrading">Upgrading</a>. Every version is on <a href="https://www.npmjs.com/package/artery-workers?activeTab=versions">npm</a>, and the full list of changes is in <a href="https://github.com/matthewp/artery/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
+
+    <h2 id="v0.1.0">0.1.0 <span class="badge">2026-12-23</span></h2>
+    <p>The first release.</p>
+    <ul>
+      <li>Routes as a service: <code>@derive(artery.Routes)</code>, with <code>@artery.get</code>, <code>post</code>, <code>put</code>, <code>patch</code> and <code>delete</code>, typed path parameters, and 404, 405 and HEAD handled.</li>
+      <li>Parameters from the query string, form bodies (urlencoded and multipart), headers, cookies and JSON bodies with <code>@artery.from(..)</code>, refused with a 400 when missing or malformed.</li>
+      <li>HTML templates checked when the program compiles, escaped for where each value goes, plus the <code>artery.Html</code> builder.</li>
+      <li>KV namespaces, R2 buckets and D1 databases as services, one per binding, with in-memory versions for tests; R2 objects served with ETags and ranges.</li>
+      <li>Durable Objects as services, with typed stubs, SQLite-backed storage, alarms and hibernatable WebSockets.</li>
+      <li>Variables, outgoing fetch, request headers and <code>request.cf</code> values.</li>
+      <li>The <code>artery</code> command: <code>new</code>, <code>test</code>, <code>build</code>, <code>dev</code> and <code>deploy</code>, checking bindings against <code>cloudflare.config.ts</code>.</li>
+    </ul>
+    """)
+pub struct site.ReleasesPage {}
+
+pub fn site.releases_page() -> artery.Response {
+    site.page(.Releases, "Releases · Artery", "Artery's releases and what changed in each.", artery.render(site.ReleasesPage {}))
+}

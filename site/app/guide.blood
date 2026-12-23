@@ -22,7 +22,7 @@ pub fn site.topics() -> Vec<site.Topic> {
     <h1>Guide</h1>
     <p class="lede">How an Artery app is put together.</p>
     <ol class="toc">{#each topics as t}<li><a href="/guide/{t.slug}">{t.title}</a>: {t.blurb}</li>{/each}</ol>
-    <p>New to Artery? <a href="/start">Get started</a> first: it makes an app you can follow along in.</p>
+    <p>New to Artery? <a href="/start">Get started</a> first: it makes an app you can follow along in. For every type and operation on one page, see the <a href="/reference">Reference</a>.</p>
     """)
 pub struct site.GuideIndex {
     topics: Vec<site.Topic>

@@ -1,0 +1,184 @@
+/// The reference: the public API in one page, a section per part, a line per item. Written as
+/// data so the template escapes everything; `code` in backticks becomes <code>.
+namespace site
+
+pub struct site.RefRow {
+    pub sig: str
+    pub desc: artery.SafeHtml
+}
+
+pub struct site.RefSection {
+    pub id: str
+    pub title: str
+    pub intro: artery.SafeHtml
+    pub rows: Vec<site.RefRow>
+}
+
+/// `s` as HTML, with each `backticked` part in <code>.
+pub fn site.ticks(s: str) -> artery.SafeHtml {
+    let h = artery.Html.new()
+    let parts: Vec<str> = s.split("`")
+    for i in 0..parts.len() {
+        if parts[i].len() == 0 { continue }
+        if i % 2 == 1 { h.elem_text("code", artery.Attrs {}, parts[i].clone()) } else { h.text(parts[i].clone()) }
+    }
+    h.finish()
+}
+
+priv fn row(sig: str, desc: str) -> site.RefRow {
+    site.RefRow { sig: sig.clone(), desc: site.ticks(desc) }
+}
+
+priv fn section(id: str, title: str, intro: str, rows: Vec<site.RefRow>) -> site.RefSection {
+    site.RefSection { id: id.clone(), title: title.clone(), intro: site.ticks(intro), rows: rows.clone() }
+}
+
+pub fn site.reference_sections() -> Vec<site.RefSection> {
+    [
+        section("routes", "Routes", "A service with `@derive(artery.Routes)` is the app; each operation is a route. See the guide's Routes page.", [
+            row(r#"@derive(artery.Routes) pub service my.App { .. }"#, "A service whose operations are routes. A layer (`my.App.Live`) implements them."),
+            row(r#"@artery.get("/path")  @artery.post  @artery.put  @artery.patch  @artery.delete"#, "The route's method and path. HEAD runs the GET route."),
+            row(r#""/notes/{id}"   "/files/{*rest}""#, "`{name}` is one segment (percent-decoded); `{*name}` at the end is the rest of the path."),
+            row(r#"fn note(id: u64)"#, "A parameter with no attribute is the path segment of the same name: `str`, `u64` or `i64`. One that doesn't parse doesn't match."),
+            row(r#"fn raw(req: artery.Request)"#, "A parameter of type `artery.Request` gets the whole request."),
+            row(r#"@artery.from(query)  @artery.from(form)  @artery.from(header)  @artery.from(cookie)"#, "A parameter from the query string, the form body, a header (`_` read as `-`) or a cookie: `str`, `u64`, `i64` or `bool`; `Option<T>` when it may be absent; `Vec<T>` for every value."),
+            row(r#"@artery.from("x-tenant", header)   @artery.from(header, name: "x-tenant")"#, "The same, under another name."),
+            row(r#"@artery.from(json) body: T"#, "The body, decoded into a `@derive(std.Json)` type."),
+            row(r#"-> artery.Response | a template | artery.SafeHtml | str"#, "What a route returns: a response as is, a template or `SafeHtml` as a 200 page, a `str` as 200 text."),
+            row(r#"fails { E }"#, "At most one failure type, which implements `artery.Fail`."),
+            row(r#"fn my.App.handle(req: artery.Request) -> artery.Response"#, "Written by the derive: tries the routes in order. 404 for no match, 405 with `Allow` for another method, 400 (`artery.BadInput`) for a missing or malformed parameter, 415 for a body of the wrong type. Needs `my.App`, plus `artery.RequestData` when a route has query, form, header, cookie or JSON parameters."),
+        ]),
+        section("request", "artery.Request", "The request a route gets, and the one `artery.Fetch` sends. Fields have defaults, so `artery.Request { url: \"https://example.com/\" }` is a GET.", [
+            row(r#"method: str = "GET""#, "The method."),
+            row(r#"url: str"#, "The whole URL, `https://host/path?query`."),
+            row(r#"headers: artery.Headers"#, "Headers set in Blood (a test's request, one going out). The Worker's own request keeps its headers in JavaScript: read them with `header`, `cookie` or `all_headers`."),
+            row(r#"body: Vec<u8>"#, "The body (on the Worker, filled in for routes that take the request or read the form or JSON body)."),
+            row(r#"cf_values: artery.CfValues"#, "`request.cf` values set in Blood, for tests: `req.cf_values.set(name, value)`."),
+            row(r#"artery.Request.of(method: str, path: str) -> artery.Request"#, "A request for tests, on `http://localhost`; the path may carry `?query`."),
+            row(r#"req.path() -> str"#, "The path without the query, still percent-encoded."),
+            row(r#"req.query_string() -> str"#, "The query string without its `?`, still encoded."),
+            row(r#"req.query(name: str) -> Option<str>"#, "The first query parameter `name`, decoded (`+` is a space)."),
+            row(r#"req.form(name: str) -> Option<str>"#, "The first field `name` of a urlencoded body."),
+            row(r#"req.text() -> str"#, "The body as text."),
+            row(r#"req.header(name: str) -> Option<str>"#, "The first value of a header, any case. Needs `artery.RequestData`."),
+            row(r#"req.cookie(name: str) -> Option<str>"#, "A cookie, unquoted and percent-decoded. Needs `artery.RequestData`."),
+            row(r#"req.all_headers() -> artery.Headers"#, "Every header: the request's own, then any set in Blood. Needs `artery.RequestData`."),
+            row(r#"req.cf(name: str) -> Option<str>"#, "A `request.cf` value as text (`\"UNK\"` stays `.Some`); `.None` when missing or not text, number or boolean. Needs `artery.RequestData`."),
+            row(r#"artery.json_body<T: std.Json>(req: artery.Request) -> T fails { artery.BadInput }"#, "The body decoded as JSON, as a `@artery.from(json)` parameter reads it. Needs `artery.RequestData`."),
+            row(r#"artery.url_encode(s: str) -> str   artery.url_decode(s: str, plus: bool) -> str"#, "Percent-encoding, and decoding (`plus`: `+` is a space)."),
+        ]),
+        section("headers", "artery.Headers", "Names and values in order; names match ASCII case-insensitively.", [
+            row(r#"artery.Headers.new() -> artery.Headers"#, "No headers."),
+            row(r#"h.get(name: str) -> Option<str>"#, "The first value of `name`."),
+            row(r#"h.add(name: str, value: str)"#, "Adds a value, keeping earlier ones. A name or value with a line break is dropped."),
+            row(r#"h.set(name: str, value: str)"#, "Replaces every earlier value."),
+            row(r#"h.len() -> u64   h.at(i: u64) -> (str, str)"#, "For going through them in order."),
+        ]),
+        section("response", "artery.Response", "What a route answers. Set `status` and `headers` on any of them: `res.headers.set(\"cache-control\", \"no-store\")`.", [
+            row(r#"status: u16 = 200   headers: artery.Headers   body: std.bytes.Bytes"#, "The fields."),
+            row(r#"log: str"#, "A line for the Worker's log, never sent to the client."),
+            row(r#"artery.Response.html(status: u16, page: artery.SafeHtml)"#, "An HTML page (`text/html; charset=utf-8`)."),
+            row(r#"artery.Response.text(status: u16, s: str)"#, "Plain text."),
+            row(r#"artery.Response.json(status: u16, s: str)"#, "JSON text, as written (`application/json`)."),
+            row(r#"artery.Response.redirect(location: str)"#, "A 303 to `location`."),
+            row(r#"artery.Response.not_found()"#, "A plain 404."),
+            row(r#"artery.Response.server_error(reason: str)"#, "A 500; `reason` goes to the log, not the client."),
+            row(r#"res.text_body() -> str"#, "The body as text, for tests."),
+        ]),
+        section("failures", "Failures", "A route's `fails { E }` type turns into a response.", [
+            row(r#"trait artery.Fail { fn response(e: Self) -> artery.Response }"#, "Implement it for your own failure type."),
+            row(r#"artery.BindingError { binding: str, reason: str }"#, "What every binding, fetch and Durable Object call fails with. A 500; the reason goes to the log."),
+            row(r#"artery.BadInput { status: u16, message: str }"#, "A refused parameter: `status` (400, or 415) with `Bad Request: message`."),
+        ]),
+        section("templates", "Templates and HTML", "The template language and its escaping rules are on the guide's Templates page.", [
+            row(r#"@derive(artery.Template) @artery.html("""..""") pub struct Page { .. }"#, "A struct whose template is checked when the program compiles. Holes are `{field}`, `{#each xs as x}..{/each}`, `{#if b}..{:else}..{/if}`."),
+            row(r#"artery.render<T: artery.Template>(v: T) -> artery.SafeHtml"#, "Renders a template."),
+            row(r#"artery.SafeHtml"#, "Markup that is safe to send: from `render`, `artery.Html`, or `trusted`."),
+            row(r#"s.as_str() -> view str   s.into_str() -> str"#, "The markup as text."),
+            row(r#"artery.SafeHtml.trusted(s: str) -> artery.SafeHtml"#, "Markup you know is safe, as is."),
+            row(r#"artery.Html.new()   h.finish() -> artery.SafeHtml"#, "A builder for markup made in code."),
+            row(r#"h.text(s)   h.u64(n)   h.i64(n)   h.safe(html)"#, "Escaped text, numbers, and markup that is already safe."),
+            row(r#"h.el(tag, attrs) { h => .. }   h.void(tag, attrs)   h.elem_text(tag, attrs, s)"#, "An element with children, one without, one with text."),
+            row(r#"h.div  h.p  h.a  h.ul  h.li  h.span  h.section  h.article  h.main  h.nav  h.form  h.h1  h.h2  h.em  h.strong  h.input  h.img  h.br  h.meta  h.link  h.doctype .."#, "Shorthands. Attributes are labeled: `h.a(href: \"/x\", class: \"nav\") { h => h.text(\"x\") }`."),
+            row(r#"artery.Attrs { class, id, href, src, alt, title, name, value, kind, rel, lang, action, method, placeholder, content, charset }"#, "The attributes a builder may set (`kind` is `type`); empty ones are left out. `href`, `src` and `action` must be http, https, mailto or relative, else they become `about:invalid#blocked`."),
+        ]),
+        section("bindings", "Bindings", "One service per KV namespace, R2 bucket or D1 database, with `@artery.binding(\"NAME\")` naming `env.NAME`. List only the operations you use, written as below; every one fails with `artery.BindingError`. The derive writes `.Live` (the Worker's) and `.Memory` (for tests, kept in `artery.Testing`).", [
+            row(r#"@derive(artery.Kv) @artery.binding("NOTES") pub service Notes { .. }"#, "A KV namespace."),
+            row(r#"fn get(key: str) -> Option<str>"#, "KV: a value."),
+            row(r#"fn put(key: str, value: str)"#, "KV: stores a value."),
+            row(r#"fn put_with(key: str, value: str, opts: artery.KvPut)"#, "KV: with an expiry, `expiration_ttl` (seconds from now) or `expiration` (seconds since the epoch): `Notes.put_with(k, v, expiration_ttl: 3600)`."),
+            row(r#"fn delete(key: str)"#, "KV: removes a key."),
+            row(r#"fn list(opts: artery.KvList) -> artery.KvPage"#, "KV: keys by `prefix`, `limit` and `cursor`; the page has `keys`, `cursor` and `complete`."),
+            row(r#"@derive(artery.R2) @artery.binding("FILES") pub service Files { .. }"#, "An R2 bucket."),
+            row(r#"fn get(key: str) -> Option<artery.Object>"#, "R2: an object with its `body` (`key`, `size`, `etag`, `content_type`, `uploaded`; `.text()`, `.info()`)."),
+            row(r#"fn put(key: str, body: [u8], content_type: str) -> artery.ObjectInfo"#, "R2: stores an object."),
+            row(r#"fn head(key: str) -> Option<artery.ObjectInfo>"#, "R2: an object's metadata."),
+            row(r#"fn delete(key: str)"#, "R2: removes an object."),
+            row(r#"fn list(opts: artery.R2List) -> artery.R2Page"#, "R2: by `prefix`, `limit`, `cursor` and `delimiter`; the page has `objects`, `prefixes`, `cursor` and `truncated`."),
+            row(r#"fn serve(req: artery.Request, key: str) -> artery.Response"#, "R2: answers with the object, streamed: ETag, 304, 206 ranges, 416, 404."),
+            row(r#"@derive(artery.D1) @artery.binding("DB") pub service Db { .. }"#, "A D1 database."),
+            row(r#"fn query(sql: str, params: Vec<artery.Value>) -> Vec<artery.Row>"#, "D1: a statement's rows."),
+            row(r#"fn run(sql: str, params: Vec<artery.Value>) -> artery.D1Run"#, "D1: a statement for its effect: `changes` and `last_row_id`."),
+            row(r#"artery.Value.Null | Int { value: i64 } | Real { value: f64 } | Text { value: str } | Blob { value: Vec<u8> }"#, "A statement parameter, or a value read from a row."),
+            row(r#"row.text(col) -> str   row.int(col) -> i64   row.get(col) -> artery.Value   row.is_null(col) -> bool"#, "Reading a row by column name."),
+        ]),
+        section("vars-fetch", "Variables and fetch", "Services of their own; list them in `needs`.", [
+            row(r#"artery.Vars.get(name: str) -> Option<str>"#, "A text variable or secret of the Worker."),
+            row(r#"artery.Fetch.send(req: artery.Request) -> artery.Response fails { artery.BindingError }"#, "An outgoing request."),
+            row(r#"artery.fetch_url(url: str) -> artery.Response fails { artery.BindingError }"#, "A GET. Needs `artery.Fetch`."),
+        ]),
+        section("objects", "Durable Objects", "A class of objects is a service with `@derive(artery.DurableObject)` and `@artery.binding(\"NAME\")`. Every operation takes the object first and fails with exactly `artery.BindingError`; arguments and results must be `std.Json` types. See the guide's Durable Objects page.", [
+            row(r#"artery.Durable { binding: str, name: str, id: str }"#, "Which object. Inside one, the object the call runs on."),
+            row(r#"Room.named(name: str) -> artery.Durable   Room.id(hex: str) -> artery.Durable"#, "Written by the derive: the object for a name, or for an id."),
+            row(r#"Room.Stub"#, "Written by the derive: the layer that sends calls to the object. The Worker provides it for routes that need `Room`."),
+            row(r#"pub layer Room.Live: Room needs { artery.Storage, artery.Sockets } { .. }"#, "What runs inside the object. Nothing is kept between calls but storage."),
+            row(r#"fn alarm(room: artery.Durable)"#, "Reserved: runs when the object's alarm fires."),
+            row(r#"fn on_connect(room: artery.Durable, socket: artery.Socket)"#, "Reserved: a WebSocket connected."),
+            row(r#"fn on_message(room: artery.Durable, socket: artery.Socket, text: str)"#, "Reserved: a text message arrived."),
+            row(r#"fn on_close(room: artery.Durable, socket: artery.Socket, code: u64, reason: str)"#, "Reserved: a socket closed."),
+            row(r#"artery.websocket(room: artery.Durable) -> artery.Response"#, "A route's answer that hands a WebSocket upgrade to the object (426 for a request that isn't one)."),
+            row(r#"room.get(key) -> Option<str>   room.put(key, value)   room.delete(key) -> bool"#, "Storage, key-value (`artery.Storage`)."),
+            row(r#"room.list(opts: artery.StorageList) -> Vec<artery.Stored>"#, "Keys in order by `prefix`, `start` and `limit`; each has `key` and `value`."),
+            row(r#"room.sql(query, params) -> Vec<artery.Row>   room.exec(query, params) -> artery.D1Run"#, "The object's SQLite database."),
+            row(r#"room.set_alarm(at_ms: u64)   room.set_alarm_in(delay_ms: u64)   room.alarm_at() -> Option<u64>   room.cancel_alarm()"#, "The alarm, in milliseconds since the epoch or from now."),
+            row(r#"room.send(socket, text)   room.sockets() -> Vec<artery.Socket>   room.close(socket, code, reason)   room.broadcast(text)"#, "Open WebSockets (`artery.Sockets`), on Cloudflare's hibernation API."),
+        ]),
+        section("testing", "Testing", "Tests provide the layers: `provide { artery.Testing, Notes.Memory, my.App.Live } { .. }`.", [
+            row(r#"artery.Testing"#, "Test versions of the framework's services: request data, KV, R2 and D1 stores, variables, fetch, object storage and sockets. Add each binding's `.Memory` and each object class's `.Live`."),
+            row(r#"artery.VarsControl.set(name: str, value: str)"#, "Sets a variable."),
+            row(r#"artery.FetchControl.reply(url: str, res: artery.Response)   artery.FetchControl.sent() -> Vec<artery.Request>"#, "What a URL answers (any other fails), and what was sent."),
+            row(r#"artery.D1Control.answer(sql: str, rows: Vec<artery.Row>)   artery.D1Control.log() -> Vec<str>"#, "D1 in tests is not a SQL engine: canned rows per statement, and a log of what ran."),
+            row(r#"artery.Row.of(columns: Vec<str>, values: Vec<artery.Value>) -> artery.Row"#, "A row for `answer`."),
+            row(r#"artery.StorageControl.alarm_of(obj)   .answer_sql(query, rows)   .sql_log()"#, "An object's alarm (it never fires by itself: call `alarm`), canned SQL rows, and what ran."),
+            row(r#"artery.SocketsControl.open(obj) -> artery.Socket   .sent(socket) -> Vec<str>   .is_open(socket) -> bool"#, "Stand in for a client: open a socket, then call `on_message` with it."),
+        ]),
+        section("needs", "What to list in needs", "A layer or function lists the services it uses. These are the ones that aren't obvious:", [
+            row(r#"artery.RequestData"#, "For `req.header`, `req.cookie`, `req.all_headers`, `req.cf` and `artery.json_body`, and in tests that call `my.App.handle` when the app has query, form, header, cookie or JSON parameters. The Worker and `artery.Testing` provide it."),
+            row(r#"Notes, Files, Db .."#, "Your binding services, by name: code reaches only the bindings it lists."),
+            row(r#"artery.Vars   artery.Fetch"#, "Variables and outgoing fetch."),
+            row(r#"Room"#, "A Durable Object class, to call its objects."),
+            row(r#"artery.Storage   artery.Sockets"#, "Inside an object: its storage and its sockets."),
+        ]),
+    ]
+}
+
+@derive(artery.Template)
+@artery.html("""
+    <h1>Reference</h1>
+    <p class="lede">Everything an app uses from Artery, a line each.</p>
+    <ul class="toc">{#each sections as s}<li><a href="#{s.id}">{s.title}</a></li>{/each}</ul>
+    {#each sections as s}
+    <h2 id="{s.id}">{s.title}</h2>
+    <p>{s.intro}</p>
+    <dl class="ref">{#each s.rows as r}<dt><code>{r.sig}</code></dt><dd>{r.desc}</dd>{/each}</dl>
+    {/each}
+    <p>To move an app to a new release, see <a href="/start#upgrading">Upgrading</a>; what changed is in <a href="/releases">Releases</a>.</p>
+    """)
+pub struct site.ReferencePage {
+    sections: Vec<site.RefSection>
+}
+
+pub fn site.reference_page() -> artery.Response {
+    let p = site.ReferencePage { sections: site.reference_sections() }
+    site.page(.Reference, "Reference · Artery", "The Artery API: requests, responses, routes, templates, bindings, Durable Objects and testing.", artery.render(p))
+}

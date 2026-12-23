@@ -65,16 +65,21 @@ tokens". Trusted publishing keeps working.
    npm version 0.1.1 --no-git-tag-version
    ```
 
-2. Commit, push `main`, and wait for CI to pass.
-3. Tag and push the tag:
+2. Write the release notes, user-facing, in both places: a new section at the top of
+   `CHANGELOG.md`, and the same at the top of the site's Releases page
+   (`site/app/releases.blood`, with an assertion in `site/app/site_tests.blood` if you like).
+   If the API changed, update the site's Reference (`site/app/reference.blood`) too.
+3. Commit, push `main`, and wait for CI to pass.
+4. Tag and push the tag:
 
    ```sh
    git tag v0.1.1
    git push origin v0.1.1
    ```
 
-4. Watch it: `gh run watch` (or the Actions tab). When it's done, `npm view artery-workers`
+5. Watch it: `gh run watch` (or the Actions tab). When it's done, `npm view artery-workers`
    shows the new version, with provenance on its npm page.
+6. Redeploy the site so the Releases page shows it: `cd site && npm install && npx artery deploy`.
 
 If the publish step fails with a 404 or "not authorized", check the trusted publisher's
 fields match exactly (user `matthewp`, repo `artery`, `publish.yml`, no environment) and that
