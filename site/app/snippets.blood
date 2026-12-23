@@ -222,6 +222,17 @@ impl artery.Fail for params.Gone {
 }"## }
 }
 
+priv fn s_edge_layer() -> site.Snippet {
+    site.Snippet { file: "samples/edge.blood", src: r##"pub layer edge.App.Live: edge.App needs { artery.RequestData } {
+    fn tls(req: artery.Request) -> str {
+        match req.cf("tlsClientKeyExchangeGroup") {
+            .Some(g) => if g == "UNK" { "TLS, but no group reported\n" } else { "key exchange: $g\n" },
+            .None => "no TLS details\n",
+        }
+    }
+}"## }
+}
+
 priv fn s_notes_service() -> site.Snippet {
     site.Snippet { file: "samples/notes.blood", src: r##"@derive(artery.Kv) @artery.binding("NOTES")
 pub service notes.Store {
@@ -305,5 +316,5 @@ test "notes: a form post saves to KV" {
 
 /// Every snippet, for the tests.
 pub fn site.all_snippets() -> Vec<site.Snippet> {
-    [s_hello_template(), s_hello_routes(), s_notes_kv(), s_notes_test(), s_room_object(), s_room_routes(), s_pages_layout(), s_pages_parts(), s_pages_page(), s_pages_builder(), s_params_routes(), s_params_fail(), s_notes_service(), s_store_services(), s_store_layer(), s_store_test(), s_tests_form()]
+    [s_hello_template(), s_hello_routes(), s_notes_kv(), s_notes_test(), s_room_object(), s_room_routes(), s_pages_layout(), s_pages_parts(), s_pages_page(), s_pages_builder(), s_params_routes(), s_params_fail(), s_edge_layer(), s_notes_service(), s_store_services(), s_store_layer(), s_store_test(), s_tests_form()]
 }

@@ -28,6 +28,9 @@ pub extern service artery.host.Sys {
     /// `name: value\n` lines. Synchronous: no JSPI.
     fn req_header(handle: u32, name: [u8]) -> i32 = "artery_req_header";
     fn req_headers(handle: u32) -> i32 = "artery_req_headers";
+    /// `request.cf[name]` of request `handle` as text (-1 for none, or not the request being
+    /// served). Synchronous.
+    fn req_cf(handle: u32, name: [u8]) -> i32 = "artery_req_cf";
     /// A call to a Durable Object (JSPI: waits for its answer).
     fn do_call(binding: [u8], name: [u8], id: [u8], op: [u8], args: [u8]) -> i32 = "artery_do_call";
     /// The Durable Object's own storage; `who` is "binding\nname\nid", checked against the object
@@ -143,6 +146,12 @@ pub layer artery.RequestData.Live: artery.RequestData needs { artery.host.Sys } 
             if i > 0 && i < line.len() { h.add(line[0..i].clone(), line[i + 2..].clone()) }
         }
         h
+    }
+    fn cf(handle: u64, name: str) -> Option<str> {
+        if handle > 4294967295 { return .None }
+        let n: i32 = artery.host.Sys.req_cf(handle.to_u32(), name)
+        if n < 0 { return .None }
+        .Some(taken(n))
     }
 }
 

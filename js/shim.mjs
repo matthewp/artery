@@ -2,7 +2,8 @@
 // `--target wasm32-unknown-unknown --emit cdylib` that exports `artery_handle(req: [u8]) -> u32`
 // (and, from the CLI's glue, `artery_route`) and imports `env.artery_*` (artery_host/host.blood).
 // The module gets a request's method, URL and (for routes that read it) body; its headers stay
-// here, and the module asks for one when it reads it (artery_req_header, synchronous).
+// here, and the module asks for one when it reads it (artery_req_header, synchronous), as do
+// `request.cf` values (artery_req_cf).
 // Each request gets an instance to itself; the instance goes back to a small pool afterwards.
 // Imports that wait on the Worker (KV, D1, R2, fetch) are JSPI-suspending, so a route that may
 // wait runs the export through WebAssembly.promising; one known not to wait calls it directly.
@@ -205,6 +206,17 @@ function decodeRequest(b) {
   return { method, url, headers, body: bytes() };
 }
 
+// `request.cf[name]` as the module reads it: a string as it is (so "UNK" stays "UNK"), a finite
+// number or a boolean as String() writes it, anything else (missing, null, an object or array,
+// no `cf` at all) null. Only the object's own keys count, so "toString" finds nothing.
+export function cfText(cf, name) {
+  if (cf === null || typeof cf !== "object" || !Object.prototype.hasOwnProperty.call(cf, name)) return null;
+  const v = cf[name];
+  if (typeof v === "string") return v;
+  if (typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v))) return String(v);
+  return null;
+}
+
 export function blood(module, options = {}) {
   const pool = [];
   const reuse = options.pool !== false;
@@ -387,6 +399,14 @@ export function blood(module, options = {}) {
         if (!r) return -1;
         try {
           const v = r.headers.get(text(np, nn));
+          return v === null ? -1 : hold(v);
+        } catch { return -1; }
+      },
+      artery_req_cf: (h, np, nn) => {
+        const r = current(h);
+        if (!r) return -1;
+        try {
+          const v = cfText(r.cf, text(np, nn));
           return v === null ? -1 : hold(v);
         } catch { return -1; }
       },

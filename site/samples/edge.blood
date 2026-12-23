@@ -1,0 +1,29 @@
+/// Reading Cloudflare's `request.cf`: how the visitor's TLS key exchange went.
+namespace edge
+
+@derive(artery.Routes)
+pub service edge.App {
+    @artery.get("/tls")
+    fn tls(req: artery.Request) -> str
+}
+
+pub layer edge.App.Live: edge.App needs { artery.RequestData } {
+    fn tls(req: artery.Request) -> str {
+        match req.cf("tlsClientKeyExchangeGroup") {
+            .Some(g) => if g == "UNK" { "TLS, but no group reported\n" } else { "key exchange: $g\n" },
+            .None => "no TLS details\n",
+        }
+    }
+}
+
+test "the key exchange, from request.cf" {
+    provide { artery.Testing, edge.App.Live } {
+        let pq = artery.Request.of("GET", "/tls")
+        pq.cf_values.set("tlsClientKeyExchangeGroup", "X25519MLKEM768")
+        assert edge.App.handle(pq).text_body() == "key exchange: X25519MLKEM768\n"
+        let unk = artery.Request.of("GET", "/tls")
+        unk.cf_values.set("tlsClientKeyExchangeGroup", "UNK")
+        assert edge.App.handle(unk).text_body() == "TLS, but no group reported\n"
+        assert edge.App.handle(artery.Request.of("GET", "/tls")).text_body() == "no TLS details\n"
+    }
+}

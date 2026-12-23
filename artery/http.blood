@@ -55,8 +55,34 @@ pub struct artery.Request {
     /// its headers in JavaScript, so read them with `header`, `cookie` or `all_headers`.
     pub headers: artery.Headers = artery.Headers.new()
     pub body: Vec<u8> = []
+    /// `request.cf` values set in Blood (a test's request). The Worker's own request keeps
+    /// them in JavaScript, so read them with `cf`.
+    pub cf_values: artery.CfValues = artery.CfValues.new()
     /// Which JavaScript Request this is, on the Worker; none for a request built in Blood.
     pub handle: artery.RequestHandle = artery.RequestHandle.none()
+}
+
+/// `request.cf` values by name (case-sensitive, as Cloudflare spells them), as text.
+pub struct artery.CfValues {
+    priv items: Vec<(str, str)>
+}
+
+pub fn artery.CfValues.new() -> artery.CfValues {
+    artery.CfValues { items: [] }
+}
+
+/// The value of `name`.
+pub fn artery.CfValues.get(c: artery.CfValues, name: str) -> Option<str> {
+    for kv in c.items {
+        if kv.0 == name { return .Some(kv.1.clone()) }
+    }
+    .None
+}
+
+/// Sets `name` to `value`, replacing any earlier value.
+pub fn artery.CfValues.set(mut c: artery.CfValues, name: str, value: str) {
+    c.items.retain { kv => kv.0 != name }
+    c.items.push((name.clone(), value.clone()))
 }
 
 /// The shim's number for the Worker's request, which `artery.RequestData` looks headers up by.
@@ -80,6 +106,8 @@ pub service artery.RequestData {
     fn header(handle: u64, name: str) -> Option<str>;
     /// Every header of request `handle`, in order.
     fn headers(handle: u64) -> artery.Headers;
+    /// `request.cf[name]` of request `handle`, as text (see `artery.Request.cf`).
+    fn cf(handle: u64, name: str) -> Option<str>;
 }
 
 /// For tests: requests built in Blood hold their headers, so there is nothing more to find.
@@ -92,6 +120,11 @@ pub layer artery.RequestData.Memory: artery.RequestData {
     fn headers(handle: u64) -> artery.Headers {
         let _ = handle
         artery.Headers.new()
+    }
+    fn cf(handle: u64, name: str) -> Option<str> {
+        let _ = handle
+        let _ = name
+        .None
     }
 }
 
@@ -159,6 +192,18 @@ pub fn artery.Request.cookie(r: artery.Request, name: str) -> Option<str> needs 
         .Some(h) => artery.cookie_value(h, name),
         .None => .None,
     }
+}
+
+/// Cloudflare's `request.cf[name]` (`req.cf("tlsClientKeyExchangeGroup")`, `req.cf("country")`):
+/// one set in Blood (`req.cf_values.set(..)`, in tests), else, on the Worker, the request's own,
+/// fetched from JavaScript now. A string comes back exactly as Cloudflare gave it, so
+/// `"UNK"` stays `.Some("UNK")`; a number or boolean as JavaScript writes it (`"13335"`,
+/// `"true"`); a missing key, an object or array value, or a request with no `cf` at all
+/// (`wrangler dev` may give none, nor does a request built in Blood) is `.None`.
+pub fn artery.Request.cf(r: artery.Request, name: str) -> Option<str> needs { artery.RequestData } {
+    if r.cf_values.get(name) is .Some(v) { return .Some(v) }
+    if r.handle.id == 0 { return .None }
+    artery.RequestData.cf(r.handle.id, name)
 }
 
 /// Every header: the request's own (copied out of JavaScript on the Worker), then any set in
