@@ -1,0 +1,36 @@
+namespace blog
+
+priv fn json_post(path: str, body: str) -> artery.Request {
+    let r = artery.Request { method: "POST", url: "http://localhost$path", body: std.bytes.of_str(body) }
+    r.headers.set("content-type", "application/json")
+    r
+}
+
+test "slugs are lowercase letters and digits joined by dashes" {
+    assert blog.slugify("Hello, World!") == "hello-world"
+    assert blog.slugify("  --A&B--  ") == "a-b"
+    assert blog.slugify("!!!") == ""
+}
+
+test "hello answers text" {
+    provide { artery.Testing, blog.Db.Memory, blog.App.Live } {
+        let res = blog.App.handle(artery.Request.of("GET", "/hello"))
+        assert res.status == 200 && res.text_body() == "Hello, world!\n"
+    }
+}
+
+test "a new post is checked before it is inserted" {
+    provide { artery.Testing, blog.Db.Memory, blog.App.Live } {
+        let bad = blog.App.handle(json_post("/api/posts", "{\"title\":\"  \",\"author\":\"Ada\",\"summary\":\"\",\"body\":\"x\"}"))
+        assert bad.status == 400 && bad.text_body() == "{\"error\":\"title must be 1-120 characters\"}"
+        let none = blog.App.handle(json_post("/api/posts", "{\"title\":\"!!!\",\"author\":\"Ada\",\"summary\":\"\",\"body\":\"x\"}"))
+        assert none.status == 400 && none.text_body() == "{\"error\":\"title needs a letter or a digit\"}"
+    }
+}
+
+test "a missing post is a 404 page" {
+    provide { artery.Testing, blog.Db.Memory, blog.App.Live } {
+        let res = blog.App.handle(artery.Request.of("GET", "/post/nothing-here"))
+        assert res.status == 404 && res.text_body().contains("<p>No post is called nothing-here.</p>")
+    }
+}

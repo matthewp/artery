@@ -1,0 +1,517 @@
+[
+  {
+    "route": "hello",
+    "kind": "http",
+    "app": "artery",
+    "worker": "blog-bench-artery",
+    "since": "2026-12-23T21:10:30Z",
+    "until": "2026-12-23T21:11:00Z",
+    "sent": 1200,
+    "rows": [
+      {
+        "dimensions": {
+          "eventType": "fetch",
+          "status": "success"
+        },
+        "quantiles": {
+          "cpuTimeP50": 248,
+          "cpuTimeP90": 398,
+          "cpuTimeP99": 723,
+          "cpuTimeP999": 7872,
+          "gcTimeUsP50": 0,
+          "gcTimeUsP99": 0,
+          "memoryUsageBytesP50": 4438618,
+          "memoryUsageBytesP99": 4904464,
+          "startupCpuTimeUsP50": 0,
+          "startupCpuTimeUsP99": 0,
+          "wallTimeP50": 445,
+          "wallTimeP90": 829,
+          "wallTimeP99": 1858,
+          "wallTimeP999": 9534,
+          "wasmMemoryBytesP50": 2359296,
+          "wasmMemoryBytesP99": 2424832
+        },
+        "sum": {
+          "errors": 0,
+          "requests": 1200,
+          "subrequests": 0
+        }
+      }
+    ]
+  },
+  {
+    "route": "hello",
+    "kind": "http",
+    "app": "ts",
+    "worker": "blog-bench-ts",
+    "since": "2026-12-23T21:10:30Z",
+    "until": "2026-12-23T21:11:00Z",
+    "sent": 1200,
+    "rows": [
+      {
+        "dimensions": {
+          "eventType": "fetch",
+          "status": "success"
+        },
+        "quantiles": {
+          "cpuTimeP50": 136,
+          "cpuTimeP90": 241,
+          "cpuTimeP99": 496,
+          "cpuTimeP999": 2542,
+          "gcTimeUsP50": 0,
+          "gcTimeUsP99": 0,
+          "memoryUsageBytesP50": 4722540,
+          "memoryUsageBytesP99": 4728672,
+          "startupCpuTimeUsP50": 0,
+          "startupCpuTimeUsP99": 0,
+          "wallTimeP50": 331,
+          "wallTimeP90": 615,
+          "wallTimeP99": 1744,
+          "wallTimeP999": 4184,
+          "wasmMemoryBytesP50": 0,
+          "wasmMemoryBytesP99": 0
+        },
+        "sum": {
+          "errors": 0,
+          "requests": 1200,
+          "subrequests": 0
+        }
+      }
+    ]
+  },
+  {
+    "route": "index",
+    "kind": "http",
+    "app": "artery",
+    "worker": "blog-bench-artery",
+    "since": "2026-12-23T21:11:10Z",
+    "until": "2026-12-23T21:12:11Z",
+    "sent": 1200,
+    "rows": [
+      {
+        "dimensions": {
+          "eventType": "fetch",
+          "status": "success"
+        },
+        "quantiles": {
+          "cpuTimeP50": 1047,
+          "cpuTimeP90": 1781,
+          "cpuTimeP99": 3863,
+          "cpuTimeP999": 5857,
+          "gcTimeUsP50": 0,
+          "gcTimeUsP99": 1404,
+          "memoryUsageBytesP50": 7454164,
+          "memoryUsageBytesP99": 10581970,
+          "startupCpuTimeUsP50": 0,
+          "startupCpuTimeUsP99": 0,
+          "wallTimeP50": 43263,
+          "wallTimeP90": 58352,
+          "wallTimeP99": 82920,
+          "wallTimeP999": 115357,
+          "wasmMemoryBytesP50": 2490368,
+          "wasmMemoryBytesP99": 2490368
+        },
+        "sum": {
+          "errors": 0,
+          "requests": 1199,
+          "subrequests": 0
+        }
+      }
+    ]
+  },
+  {
+    "route": "index",
+    "kind": "http",
+    "app": "ts",
+    "worker": "blog-bench-ts",
+    "since": "2026-12-23T21:11:10Z",
+    "until": "2026-12-23T21:12:11Z",
+    "sent": 1200,
+    "rows": [
+      {
+        "dimensions": {
+          "eventType": "fetch",
+          "status": "success"
+        },
+        "quantiles": {
+          "cpuTimeP50": 697,
+          "cpuTimeP90": 1220,
+          "cpuTimeP99": 2836,
+          "cpuTimeP999": 8499,
+          "gcTimeUsP50": 0,
+          "gcTimeUsP99": 913,
+          "memoryUsageBytesP50": 8265568,
+          "memoryUsageBytesP99": 9430658,
+          "startupCpuTimeUsP50": 0,
+          "startupCpuTimeUsP99": 0,
+          "wallTimeP50": 52069,
+          "wallTimeP90": 58649,
+          "wallTimeP99": 102866,
+          "wallTimeP999": 163092,
+          "wasmMemoryBytesP50": 0,
+          "wasmMemoryBytesP99": 0
+        },
+        "sum": {
+          "errors": 0,
+          "requests": 1202,
+          "subrequests": 0
+        }
+      }
+    ]
+  },
+  {
+    "route": "post",
+    "kind": "http",
+    "app": "artery",
+    "worker": "blog-bench-artery",
+    "since": "2026-12-23T21:12:21Z",
+    "until": "2026-12-23T21:13:24Z",
+    "sent": 1200,
+    "rows": [
+      {
+        "dimensions": {
+          "eventType": "fetch",
+          "status": "success"
+        },
+        "quantiles": {
+          "cpuTimeP50": 1152,
+          "cpuTimeP90": 1826,
+          "cpuTimeP99": 3468,
+          "cpuTimeP999": 6622,
+          "gcTimeUsP50": 0,
+          "gcTimeUsP99": 1306,
+          "memoryUsageBytesP50": 6237516,
+          "memoryUsageBytesP99": 9283760,
+          "startupCpuTimeUsP50": 0,
+          "startupCpuTimeUsP99": 0,
+          "wallTimeP50": 41117,
+          "wallTimeP90": 55151,
+          "wallTimeP99": 81936,
+          "wallTimeP999": 145512,
+          "wasmMemoryBytesP50": 1376256,
+          "wasmMemoryBytesP99": 2621440
+        },
+        "sum": {
+          "errors": 0,
+          "requests": 1214,
+          "subrequests": 0
+        }
+      }
+    ]
+  },
+  {
+    "route": "post",
+    "kind": "http",
+    "app": "ts",
+    "worker": "blog-bench-ts",
+    "since": "2026-12-23T21:12:21Z",
+    "until": "2026-12-23T21:13:24Z",
+    "sent": 1200,
+    "rows": [
+      {
+        "dimensions": {
+          "eventType": "fetch",
+          "status": "success"
+        },
+        "quantiles": {
+          "cpuTimeP50": 3061,
+          "cpuTimeP90": 4653,
+          "cpuTimeP99": 11248,
+          "cpuTimeP999": 22590,
+          "gcTimeUsP50": 0,
+          "gcTimeUsP99": 1095,
+          "memoryUsageBytesP50": 13131419,
+          "memoryUsageBytesP99": 23055442,
+          "startupCpuTimeUsP50": 0,
+          "startupCpuTimeUsP99": 0,
+          "wallTimeP50": 55660,
+          "wallTimeP90": 62232,
+          "wallTimeP99": 90804,
+          "wallTimeP999": 174824,
+          "wasmMemoryBytesP50": 0,
+          "wasmMemoryBytesP99": 0
+        },
+        "sum": {
+          "errors": 0,
+          "requests": 1218,
+          "subrequests": 0
+        }
+      }
+    ]
+  },
+  {
+    "route": "create",
+    "kind": "http",
+    "app": "artery",
+    "worker": "blog-bench-artery",
+    "since": "2026-12-23T21:13:34Z",
+    "until": "2026-12-23T21:14:41Z",
+    "sent": 1200,
+    "rows": [
+      {
+        "dimensions": {
+          "eventType": "fetch",
+          "status": "success"
+        },
+        "quantiles": {
+          "cpuTimeP50": 784,
+          "cpuTimeP90": 1094,
+          "cpuTimeP99": 3506,
+          "cpuTimeP999": 7042,
+          "gcTimeUsP50": 0,
+          "gcTimeUsP99": 1913,
+          "memoryUsageBytesP50": 6690409,
+          "memoryUsageBytesP99": 7709643,
+          "startupCpuTimeUsP50": 0,
+          "startupCpuTimeUsP99": 0,
+          "wallTimeP50": 52568,
+          "wallTimeP90": 62369,
+          "wallTimeP99": 81358,
+          "wallTimeP999": 139300,
+          "wasmMemoryBytesP50": 2621440,
+          "wasmMemoryBytesP99": 2621440
+        },
+        "sum": {
+          "errors": 0,
+          "requests": 1190,
+          "subrequests": 0
+        }
+      }
+    ]
+  },
+  {
+    "route": "create",
+    "kind": "http",
+    "app": "ts",
+    "worker": "blog-bench-ts",
+    "since": "2026-12-23T21:13:34Z",
+    "until": "2026-12-23T21:14:41Z",
+    "sent": 1200,
+    "rows": [
+      {
+        "dimensions": {
+          "eventType": "fetch",
+          "status": "success"
+        },
+        "quantiles": {
+          "cpuTimeP50": 654,
+          "cpuTimeP90": 964,
+          "cpuTimeP99": 5225,
+          "cpuTimeP999": 8452,
+          "gcTimeUsP50": 0,
+          "gcTimeUsP99": 2044,
+          "memoryUsageBytesP50": 5245621,
+          "memoryUsageBytesP99": 6558880,
+          "startupCpuTimeUsP50": 0,
+          "startupCpuTimeUsP99": 0,
+          "wallTimeP50": 64872,
+          "wallTimeP90": 70061,
+          "wallTimeP99": 144962,
+          "wallTimeP999": 217344,
+          "wasmMemoryBytesP50": 0,
+          "wasmMemoryBytesP99": 0
+        },
+        "sum": {
+          "errors": 0,
+          "requests": 1161,
+          "subrequests": 0
+        }
+      }
+    ]
+  },
+  {
+    "route": "comments",
+    "kind": "object",
+    "app": "artery",
+    "worker": "blog-bench-artery",
+    "since": "2026-12-23T21:15:29Z",
+    "until": "2026-12-23T21:19:36Z",
+    "sent": 1200,
+    "source": "workers-logs",
+    "n": 1200,
+    "errors": 0,
+    "cpuMs": {
+      "p50": 2,
+      "p90": 3,
+      "p99": 5,
+      "p999": 21,
+      "mean": 2.4175,
+      "histogram": {
+        "1": 16,
+        "2": 865,
+        "3": 226,
+        "4": 53,
+        "5": 29,
+        "6": 5,
+        "7": 1,
+        "9": 1,
+        "14": 1,
+        "15": 1,
+        "21": 1,
+        "24": 1
+      }
+    },
+    "wallMs": {
+      "p50": 20,
+      "p90": 22,
+      "p99": 28,
+      "p999": 40,
+      "mean": 20.311666666666667,
+      "histogram": {
+        "18": 18,
+        "19": 446,
+        "20": 353,
+        "21": 179,
+        "22": 105,
+        "23": 45,
+        "24": 29,
+        "25": 8,
+        "26": 3,
+        "27": 2,
+        "28": 2,
+        "29": 4,
+        "31": 1,
+        "32": 2,
+        "35": 1,
+        "40": 1,
+        "42": 1
+      }
+    }
+  },
+  {
+    "route": "comments",
+    "kind": "object",
+    "app": "ts",
+    "worker": "blog-bench-ts",
+    "since": "2026-12-23T21:15:29Z",
+    "until": "2026-12-23T21:19:36Z",
+    "sent": 1200,
+    "source": "workers-logs",
+    "n": 1200,
+    "errors": 0,
+    "cpuMs": {
+      "p50": 1,
+      "p90": 2,
+      "p99": 5,
+      "p999": 17,
+      "mean": 1.3816666666666666,
+      "histogram": {
+        "1": 909,
+        "2": 252,
+        "3": 8,
+        "4": 18,
+        "5": 7,
+        "7": 1,
+        "15": 1,
+        "16": 1,
+        "17": 2,
+        "42": 1
+      }
+    },
+    "wallMs": {
+      "p50": 19,
+      "p90": 20,
+      "p99": 25,
+      "p999": 37,
+      "mean": 19.131666666666668,
+      "histogram": {
+        "17": 2,
+        "18": 378,
+        "19": 564,
+        "20": 174,
+        "21": 37,
+        "22": 9,
+        "23": 10,
+        "24": 11,
+        "25": 4,
+        "26": 3,
+        "27": 3,
+        "32": 1,
+        "33": 1,
+        "35": 1,
+        "37": 1,
+        "59": 1
+      }
+    }
+  },
+  {
+    "route": "comments-1",
+    "kind": "object",
+    "app": "artery",
+    "worker": "blog-bench-artery",
+    "since": "2026-12-23T21:32:12Z",
+    "until": "2026-12-23T21:34:33Z",
+    "sent": 1200,
+    "source": "workers-logs",
+    "n": 1200,
+    "errors": 0,
+    "cpuMs": {
+      "p50": 0,
+      "p90": 0,
+      "p99": 1,
+      "p999": 4,
+      "mean": 0.035,
+      "histogram": {
+        "0": 1175,
+        "1": 15,
+        "2": 6,
+        "3": 2,
+        "4": 1,
+        "5": 1
+      }
+    },
+    "wallMs": {
+      "p50": 16,
+      "p90": 17,
+      "p99": 19,
+      "p999": 21,
+      "mean": 16.259166666666665,
+      "histogram": {
+        "16": 947,
+        "17": 216,
+        "18": 24,
+        "19": 8,
+        "20": 2,
+        "21": 3
+      }
+    }
+  },
+  {
+    "route": "comments-1",
+    "kind": "object",
+    "app": "ts",
+    "worker": "blog-bench-ts",
+    "since": "2026-12-23T21:32:12Z",
+    "until": "2026-12-23T21:34:33Z",
+    "sent": 1200,
+    "source": "workers-logs",
+    "n": 1200,
+    "errors": 0,
+    "cpuMs": {
+      "p50": 0,
+      "p90": 0,
+      "p99": 0,
+      "p999": 1,
+      "mean": 0.004166666666666667,
+      "histogram": {
+        "0": 1196,
+        "1": 3,
+        "2": 1
+      }
+    },
+    "wallMs": {
+      "p50": 15,
+      "p90": 15,
+      "p99": 16,
+      "p999": 17,
+      "mean": 14.9325,
+      "histogram": {
+        "14": 120,
+        "15": 1045,
+        "16": 32,
+        "17": 2,
+        "18": 1
+      }
+    }
+  }
+]

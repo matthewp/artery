@@ -1,0 +1,30 @@
+[
+    {
+        "app": "artery",
+        "sockets": 1,
+        "messages": 400,
+        "workerdCpuUsPerMessage": 436.7,
+        "clientMsPerMessage": 27.59
+    },
+    {
+        "app": "ts",
+        "sockets": 1,
+        "messages": 400,
+        "workerdCpuUsPerMessage": 442.6,
+        "clientMsPerMessage": 27.19
+    },
+    {
+        "app": "artery",
+        "sockets": 100,
+        "messages": 400,
+        "workerdCpuUsPerMessage": 7795.4,
+        "clientMsPerMessage": 37.92
+    },
+    {
+        "app": "ts",
+        "sockets": 100,
+        "messages": 400,
+        "workerdCpuUsPerMessage": 7981.8,
+        "clientMsPerMessage": 37.65
+    }
+]

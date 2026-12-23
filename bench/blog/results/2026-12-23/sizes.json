@@ -1,0 +1,38 @@
+{
+  "artery": {
+    "files": [
+      {
+        "file": "artery/build/app.wasm",
+        "raw": 727545,
+        "gzip": 249362
+      },
+      {
+        "file": "artery/build/shim.mjs",
+        "raw": 39358,
+        "gzip": 11063
+      },
+      {
+        "file": "artery/build/worker.js",
+        "raw": 429,
+        "gzip": 280
+      }
+    ],
+    "total": {
+      "raw": 767332,
+      "gzip": 260705
+    }
+  },
+  "ts": {
+    "files": [
+      {
+        "file": "ts/.cloudflare/output/v1/workers/default/bundle/index.js",
+        "raw": 568957,
+        "gzip": 131817
+      }
+    ],
+    "total": {
+      "raw": 568957,
+      "gzip": 131817
+    }
+  }
+}

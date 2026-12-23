@@ -1,0 +1,6 @@
+/// blog: the Artery half of the blog benchmark (bench/blog). Markdown comes from Blood's own
+/// `md` package (CommonMark 0.31.2).
+Package {
+    name: "blog"
+    deps: [Dep { name: "artery" }, Dep { name: "md", source: .Blood, caps: [] }]
+}

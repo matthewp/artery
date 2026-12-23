@@ -1,0 +1,280 @@
+/// blog: a small multi-user blog with live comments, the Artery half of bench/blog. Posts are
+/// Markdown in D1 (DB); each post's comment thread is a Durable Object (blog.Comments) that
+/// its readers' WebSockets connect to. bench/blog/ts is the same app in TypeScript, and both
+/// answer every route with the same bytes.
+namespace blog
+
+// --- Templates -----------------------------------------------------------------------------
+
+@derive(artery.Template)
+@artery.html("""
+    <!doctype html>
+    <html lang="en"><head><meta charset="utf-8"><title>{title} - Field Notes</title></head><body><header><a href="/">Field Notes</a></header>{content}</body></html>
+    """)
+pub struct Layout {
+    title: str
+    content: artery.SafeHtml
+}
+
+pub struct blog.Item {
+    pub slug: str
+    pub title: str
+    pub author: str
+    pub date: str
+    pub summary: str
+}
+
+@derive(artery.Template)
+@artery.html("""
+    <main>
+      <h1>Latest posts</h1>
+      <ul class="posts">{#each posts as p}<li><a href="/post/{p.slug}">{p.title}</a> <span class="by">by {p.author}, {p.date}</span><p>{p.summary}</p></li>{/each}</ul>
+    </main>
+    """)
+pub struct IndexPage {
+    posts: Vec<blog.Item>
+}
+
+@derive(artery.Template)
+@artery.html("""
+    <main>
+      <article>
+        <h1>{title}</h1>
+        <p class="by">by {author}, {date}</p>
+        {body}
+      </article>
+      <section id="comments"><h2>Comments</h2><ol id="log"></ol></section>
+    </main>
+    <script>
+      const ws = new WebSocket(location.href.replace(/^http/, "ws") + "/live");
+      ws.onmessage = (e) => { const li = document.createElement("li"); li.textContent = e.data; document.getElementById("log").append(li); };
+    </script>
+    """)
+pub struct PostPage {
+    title: str
+    author: str
+    date: str
+    body: artery.SafeHtml
+}
+
+@derive(artery.Template)
+@artery.html("""
+    <main><h1>Not found</h1><p>No post is called {slug}.</p></main>
+    """)
+pub struct MissingPage {
+    slug: str
+}
+
+// --- Bindings ------------------------------------------------------------------------------
+
+@derive(artery.D1) @artery.binding("DB")
+pub service blog.Db {
+    fn query(sql: str, params: Vec<artery.Value>) -> Vec<artery.Row> fails { artery.BindingError };
+    fn run(sql: str, params: Vec<artery.Value>) -> artery.D1Run fails { artery.BindingError };
+}
+
+// --- JSON ----------------------------------------------------------------------------------
+
+/// The body of POST /api/posts.
+@derive(std.Json)
+pub struct blog.NewPost {
+    pub title: str
+    pub author: str
+    pub summary: str
+    pub body: str
+}
+
+/// What POST /api/posts answers: the draft it made.
+@derive(std.Json)
+pub struct blog.Created {
+    pub id: i64
+    pub slug: str
+    pub status: str
+}
+
+@derive(std.Json)
+pub struct blog.Problem {
+    pub error: str
+}
+
+/// What a reader's socket sends: a comment to post.
+@derive(std.Json)
+pub struct blog.CommentIn {
+    pub author: str
+    pub text: str
+}
+
+/// A comment, as sent to every socket on the post.
+@derive(std.Json)
+pub struct blog.Comment {
+    pub id: i64
+    pub author: str
+    pub text: str
+}
+
+// --- Routes --------------------------------------------------------------------------------
+
+@derive(artery.Routes)
+pub service blog.App {
+    /// Next to nothing: the fixed cost of a request.
+    @artery.get("/hello")
+    fn hello() -> artery.Response
+
+    /// The 50 latest posts.
+    @artery.get("/")
+    fn index() -> artery.Response fails { artery.BindingError }
+
+    /// One post, its Markdown rendered.
+    @artery.get("/post/{slug}")
+    fn post(slug: str) -> artery.Response fails { artery.BindingError }
+
+    /// A WebSocket to the post's comments.
+    @artery.get("/post/{slug}/live")
+    fn live(slug: str) -> artery.Response
+
+    /// Adds a draft post.
+    @artery.post("/api/posts")
+    fn create(@artery.from(json) input: blog.NewPost) -> artery.Response fails { artery.BindingError }
+}
+
+pub layer blog.App.Live: blog.App needs { blog.Db } {
+    fn hello() -> artery.Response {
+        artery.Response.text(200, "Hello, world!\n")
+    }
+
+    fn index() -> artery.Response fails { artery.BindingError } {
+        let rows: Vec<artery.Row> = blog.Db.query(
+            "SELECT slug, title, author, published_on, summary FROM posts WHERE published_on IS NOT NULL ORDER BY published_on DESC, id DESC LIMIT 50",
+            [],
+        )?
+        let posts: Vec<blog.Item> = []
+        for r in rows {
+            posts.push(blog.Item {
+                slug: r.text("slug"), title: r.text("title"), author: r.text("author"),
+                date: r.text("published_on"), summary: r.text("summary"),
+            })
+        }
+        artery.Response.html(200, artery.render(Layout { title: "Latest posts", content: artery.render(IndexPage { posts }) }))
+    }
+
+    fn post(slug: str) -> artery.Response fails { artery.BindingError } {
+        let rows: Vec<artery.Row> = blog.Db.query(
+            "SELECT title, author, published_on, body FROM posts WHERE slug = ? AND published_on IS NOT NULL",
+            [artery.Value.Text { value: slug.clone() }],
+        )?
+        let .Some(r) = rows.get_view(0) else {
+            return artery.Response.html(404, artery.render(Layout { title: "Not found", content: artery.render(MissingPage { slug: slug.clone() }) }))
+        }
+        let title: str = r.text("title")
+        let body = artery.SafeHtml.trusted(md.to_html_with(r.text("body"), md.Options.gfm()))
+        let page = PostPage { title: title.clone(), author: r.text("author"), date: r.text("published_on"), body }
+        artery.Response.html(200, artery.render(Layout { title, content: artery.render(page) }))
+    }
+
+    fn live(slug: str) -> artery.Response {
+        artery.websocket(blog.Comments.named(slug))
+    }
+
+    fn create(input: blog.NewPost) -> artery.Response fails { artery.BindingError } {
+        let title: str = input.title.trim()
+        let author: str = input.author.trim()
+        let summary: str = input.summary.trim()
+        if title.len() == 0 || title.len() > 120 { return problem(400, "title must be 1-120 characters") }
+        if author.len() == 0 || author.len() > 60 { return problem(400, "author must be 1-60 characters") }
+        if summary.len() > 300 { return problem(400, "summary must be at most 300 characters") }
+        if input.body.len() == 0 || input.body.len() > 100000 { return problem(400, "body must be 1-100000 characters") }
+        let slug: str = blog.slugify(title)
+        if slug.len() == 0 { return problem(400, "title needs a letter or a digit") }
+        let r: artery.D1Run = blog.Db.run(
+            "INSERT INTO posts (slug, title, author, summary, body) VALUES (?, ?, ?, ?, ?) ON CONFLICT (slug) DO NOTHING",
+            [
+                artery.Value.Text { value: slug.clone() }, artery.Value.Text { value: title },
+                artery.Value.Text { value: author }, artery.Value.Text { value: summary },
+                artery.Value.Text { value: input.body.clone() },
+            ],
+        )?
+        if r.changes == 0 { return problem(409, "a post called $slug already exists") }
+        artery.Response.json(201, std.json.encode(blog.Created { id: r.last_row_id, slug, status: "draft" }))
+    }
+}
+
+priv fn problem(status: u16, message: str) -> artery.Response {
+    artery.Response.json(status, std.json.encode(blog.Problem { error: message.clone() }))
+}
+
+/// A title as a URL slug: lowercase ASCII letters and digits, every other run of bytes one
+/// `-`, none at either end, at most 60 bytes.
+pub fn blog.slugify(title: str) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    let dash: bool = false
+    for i in 0..title.len() {
+        let c: u8 = title.byte(i)
+        let lower: u8 = if c >= 'A' && c <= 'Z' { c + 32 } else { c }
+        if (lower >= 'a' && lower <= 'z') || (lower >= '0' && lower <= '9') {
+            if dash && out.len() > 0 { out.push_byte('-') }
+            dash = false
+            out.push_byte(lower)
+        } else {
+            dash = true
+        }
+    }
+    let s: str = out.into_str_lossy()
+    if s.len() <= 60 { return s }
+    let cut: str = s[0..60].clone()
+    let end: u64 = cut.len()
+    while end > 0 && cut.byte(end - 1) == '-' { end -= 1 }
+    cut[0..end].clone()
+}
+
+// --- Comments ------------------------------------------------------------------------------
+
+/// One post's comment thread. Comments live in the object's SQLite; each new one goes to every
+/// socket on the post.
+@derive(artery.DurableObject) @artery.binding("COMMENTS")
+pub service blog.Comments {
+    /// A reader joined: send them the last 20 comments.
+    fn on_connect(thread: artery.Durable, socket: artery.Socket) fails { artery.BindingError };
+    /// A reader sent a comment: store it and send it to everyone.
+    fn on_message(thread: artery.Durable, socket: artery.Socket, text: str) fails { artery.BindingError };
+}
+
+pub layer blog.Comments.Live: blog.Comments needs { artery.Storage, artery.Sockets } {
+    fn on_connect(thread: artery.Durable, socket: artery.Socket) fails { artery.BindingError } {
+        schema(thread)?
+        let rows: Vec<artery.Row> = thread.sql(
+            "SELECT id, author, text FROM (SELECT id, author, text FROM comments ORDER BY id DESC LIMIT 20) ORDER BY id",
+            [],
+        )?
+        let recent: Vec<blog.Comment> = []
+        for r in rows {
+            recent.push(blog.Comment { id: r.int("id"), author: r.text("author"), text: r.text("text") })
+        }
+        thread.send(socket, std.json.encode(recent))?
+    }
+
+    fn on_message(thread: artery.Durable, socket: artery.Socket, text: str) fails { artery.BindingError } {
+        let input: blog.CommentIn = try { std.json.decode<blog.CommentIn>(text)? } catch {
+            std.json.Bad { .. } => {
+                thread.send(socket, std.json.encode(blog.Problem { error: "a comment is {\"author\", \"text\"}" }))?
+                return
+            },
+        }
+        let author: str = input.author.trim()
+        let words: str = input.text.trim()
+        if author.len() == 0 || author.len() > 60 || words.len() == 0 || words.len() > 2000 {
+            thread.send(socket, std.json.encode(blog.Problem { error: "author must be 1-60 characters and text 1-2000" }))?
+            return
+        }
+        schema(thread)?
+        let r: artery.D1Run = thread.exec("INSERT INTO comments (author, text) VALUES (?, ?)", [
+            artery.Value.Text { value: author.clone() }, artery.Value.Text { value: words.clone() },
+        ])?
+        thread.broadcast(std.json.encode(blog.Comment { id: r.last_row_id, author, text: words }))?
+    }
+}
+
+/// The comments table. A Durable Object here keeps no state between calls (each runs on a
+/// pooled instance), so there is no constructor to create it once: every call makes sure.
+priv fn schema(thread: artery.Durable) needs { artery.Storage } fails { artery.BindingError } {
+    let _ = thread.exec("CREATE TABLE IF NOT EXISTS comments (id INTEGER PRIMARY KEY, author TEXT NOT NULL, text TEXT NOT NULL)", [])?
+}

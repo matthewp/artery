@@ -1,0 +1,5 @@
+# parity.mjs, 2026-12-23T21:35Z
+## local (cf dev)
+60/60 checks the same
+## deployed (workers.dev)
+60/60 checks the same

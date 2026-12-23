@@ -1,0 +1,580 @@
+{
+  "probes": [
+    {
+      "round": 1,
+      "app": "artery",
+      "path": "/hello",
+      "at": "2026-12-23T21:23:08.839Z",
+      "status": 200,
+      "clientMs": 123.9,
+      "version": "cf88db96-a238-48ec-9368-a91afd3c75ff",
+      "deployStartupMs": 10,
+      "analytics": [
+        {
+          "dimensions": {
+            "eventType": "fetch",
+            "scriptName": "__unknown__"
+          },
+          "quantiles": {
+            "cpuTimeP50": 1125,
+            "memoryUsageBytesP50": 4044238,
+            "startupCpuTimeUsP50": 14914,
+            "wallTimeP50": 1347,
+            "wasmMemoryBytesP50": 2359296
+          },
+          "sum": {
+            "requests": 1
+          }
+        }
+      ]
+    },
+    {
+      "round": 1,
+      "app": "ts",
+      "path": "/hello",
+      "at": "2026-12-23T21:23:08.963Z",
+      "status": 200,
+      "clientMs": 247.6,
+      "version": "80cdad9f-4a93-415e-acfe-a9e4b9fb2c60",
+      "deployStartupMs": 36,
+      "analytics": [
+        {
+          "dimensions": {
+            "eventType": "fetch",
+            "scriptName": "__unknown__"
+          },
+          "quantiles": {
+            "cpuTimeP50": 9612,
+            "memoryUsageBytesP50": 4734080,
+            "startupCpuTimeUsP50": 77517,
+            "wallTimeP50": 101558,
+            "wasmMemoryBytesP50": 0
+          },
+          "sum": {
+            "requests": 1
+          }
+        },
+        {
+          "dimensions": {
+            "eventType": "fetch",
+            "scriptName": "__unknown__"
+          },
+          "quantiles": {
+            "cpuTimeP50": 2101,
+            "memoryUsageBytesP50": 3932174,
+            "startupCpuTimeUsP50": 62227,
+            "wallTimeP50": 2299,
+            "wasmMemoryBytesP50": 0
+          },
+          "sum": {
+            "requests": 1
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "app": "ts",
+      "path": "/post/post-060-meadow-hollow-harbor-saddle-umber-amber-isn-t-kiln",
+      "at": "2026-12-23T21:23:54.260Z",
+      "status": 200,
+      "clientMs": 329.7,
+      "version": "2f19ffdc-df53-4184-85b3-816c01f2db73",
+      "deployStartupMs": 43,
+      "analytics": [
+        {
+          "dimensions": {
+            "eventType": "fetch",
+            "scriptName": "__unknown__"
+          },
+          "quantiles": {
+            "cpuTimeP50": 33990,
+            "memoryUsageBytesP50": 5632860,
+            "startupCpuTimeUsP50": 67775,
+            "wallTimeP50": 91643,
+            "wasmMemoryBytesP50": 0
+          },
+          "sum": {
+            "requests": 1
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "app": "artery",
+      "path": "/post/post-060-meadow-hollow-harbor-saddle-umber-amber-isn-t-kiln",
+      "at": "2026-12-23T21:23:54.591Z",
+      "status": 200,
+      "clientMs": 242.6,
+      "version": "c3339c35-4220-487f-b79c-81139b331e17",
+      "deployStartupMs": 22,
+      "analytics": [
+        {
+          "dimensions": {
+            "eventType": "fetch",
+            "scriptName": "__unknown__"
+          },
+          "quantiles": {
+            "cpuTimeP50": 15306,
+            "memoryUsageBytesP50": 4287446,
+            "startupCpuTimeUsP50": 14723,
+            "wallTimeP50": 89742,
+            "wasmMemoryBytesP50": 2490368
+          },
+          "sum": {
+            "requests": 1
+          }
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "app": "artery",
+      "path": "/hello",
+      "at": "2026-12-23T21:24:39.781Z",
+      "status": 200,
+      "clientMs": 168.5,
+      "version": "a7da04e7-5382-462d-af2f-aa2bdb04d11e",
+      "deployStartupMs": 18,
+      "analytics": [
+        {
+          "dimensions": {
+            "eventType": "fetch",
+            "scriptName": "__unknown__"
+          },
+          "quantiles": {
+            "cpuTimeP50": 1054,
+            "memoryUsageBytesP50": 4044238,
+            "startupCpuTimeUsP50": 15194,
+            "wallTimeP50": 1230,
+            "wasmMemoryBytesP50": 2359296
+          },
+          "sum": {
+            "requests": 1
+          }
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "app": "ts",
+      "path": "/hello",
+      "at": "2026-12-23T21:24:39.950Z",
+      "status": 200,
+      "clientMs": 176.4,
+      "version": "8f51f398-aeb1-41a3-991d-aa41a70a6646",
+      "deployStartupMs": 47,
+      "analytics": [
+        {
+          "dimensions": {
+            "eventType": "fetch",
+            "scriptName": "__unknown__"
+          },
+          "quantiles": {
+            "cpuTimeP50": 2255,
+            "memoryUsageBytesP50": 3932174,
+            "startupCpuTimeUsP50": 43035,
+            "wallTimeP50": 2441,
+            "wasmMemoryBytesP50": 0
+          },
+          "sum": {
+            "requests": 1
+          }
+        }
+      ]
+    },
+    {
+      "round": 4,
+      "app": "ts",
+      "path": "/post/post-060-meadow-hollow-harbor-saddle-umber-amber-isn-t-kiln",
+      "at": "2026-12-23T21:25:24.236Z",
+      "status": 200,
+      "clientMs": 217.9,
+      "version": "c7358dcc-8f52-4b0a-af64-d4ccbcff3d68",
+      "deployStartupMs": 35,
+      "analytics": [
+        {
+          "dimensions": {
+            "eventType": "fetch",
+            "scriptName": "__unknown__"
+          },
+          "quantiles": {
+            "cpuTimeP50": 29414,
+            "memoryUsageBytesP50": 5632860,
+            "startupCpuTimeUsP50": 41872,
+            "wallTimeP50": 81948,
+            "wasmMemoryBytesP50": 0
+          },
+          "sum": {
+            "requests": 1
+          }
+        }
+      ]
+    },
+    {
+      "round": 4,
+      "app": "artery",
+      "path": "/post/post-060-meadow-hollow-harbor-saddle-umber-amber-isn-t-kiln",
+      "at": "2026-12-23T21:25:24.454Z",
+      "status": 200,
+      "clientMs": 234.5,
+      "version": "e8f9ed9a-fa40-4088-85a1-7f6328404d14",
+      "deployStartupMs": 17,
+      "analytics": [
+        {
+          "dimensions": {
+            "eventType": "fetch",
+            "scriptName": "__unknown__"
+          },
+          "quantiles": {
+            "cpuTimeP50": 11155,
+            "memoryUsageBytesP50": 4287446,
+            "startupCpuTimeUsP50": 16799,
+            "wallTimeP50": 100805,
+            "wasmMemoryBytesP50": 2490368
+          },
+          "sum": {
+            "requests": 1
+          }
+        }
+      ]
+    },
+    {
+      "round": 5,
+      "app": "artery",
+      "path": "/hello",
+      "at": "2026-12-23T21:26:09.870Z",
+      "status": 200,
+      "clientMs": 130.5,
+      "version": "ca5f7ffe-8f54-4f6e-94b6-91185b0692d4",
+      "deployStartupMs": 11,
+      "analytics": [
+        {
+          "dimensions": {
+            "eventType": "fetch",
+            "scriptName": "__unknown__"
+          },
+          "quantiles": {
+            "cpuTimeP50": 717,
+            "memoryUsageBytesP50": 4044238,
+            "startupCpuTimeUsP50": 16074,
+            "wallTimeP50": 876,
+            "wasmMemoryBytesP50": 2359296
+          },
+          "sum": {
+            "requests": 1
+          }
+        }
+      ]
+    },
+    {
+      "round": 5,
+      "app": "ts",
+      "path": "/hello",
+      "at": "2026-12-23T21:26:10.001Z",
+      "status": 200,
+      "clientMs": 136,
+      "version": "d24f086b-5273-40a0-963a-87f27edaa34a",
+      "deployStartupMs": 45,
+      "analytics": [
+        {
+          "dimensions": {
+            "eventType": "fetch",
+            "scriptName": "__unknown__"
+          },
+          "quantiles": {
+            "cpuTimeP50": 1799,
+            "memoryUsageBytesP50": 3932174,
+            "startupCpuTimeUsP50": 40715,
+            "wallTimeP50": 2125,
+            "wasmMemoryBytesP50": 0
+          },
+          "sum": {
+            "requests": 1
+          }
+        }
+      ]
+    },
+    {
+      "round": 6,
+      "app": "ts",
+      "path": "/post/post-060-meadow-hollow-harbor-saddle-umber-amber-isn-t-kiln",
+      "at": "2026-12-23T21:26:55.014Z",
+      "status": 200,
+      "clientMs": 285.8,
+      "version": "5ca4c8b8-90eb-412c-a98e-78dfcab827b2",
+      "deployStartupMs": 44,
+      "analytics": [
+        {
+          "dimensions": {
+            "eventType": "fetch",
+            "scriptName": "__unknown__"
+          },
+          "quantiles": {
+            "cpuTimeP50": 42858,
+            "memoryUsageBytesP50": 5632860,
+            "startupCpuTimeUsP50": 42097,
+            "wallTimeP50": 98930,
+            "wasmMemoryBytesP50": 0
+          },
+          "sum": {
+            "requests": 1
+          }
+        }
+      ]
+    },
+    {
+      "round": 6,
+      "app": "artery",
+      "path": "/post/post-060-meadow-hollow-harbor-saddle-umber-amber-isn-t-kiln",
+      "at": "2026-12-23T21:26:55.300Z",
+      "status": 200,
+      "clientMs": 233.5,
+      "version": "c6c9f9d2-c867-4de3-a95a-5454cb838262",
+      "deployStartupMs": 14,
+      "analytics": [
+        {
+          "dimensions": {
+            "eventType": "fetch",
+            "scriptName": "__unknown__"
+          },
+          "quantiles": {
+            "cpuTimeP50": 12573,
+            "memoryUsageBytesP50": 4287446,
+            "startupCpuTimeUsP50": 16518,
+            "wallTimeP50": 87559,
+            "wasmMemoryBytesP50": 2490368
+          },
+          "sum": {
+            "requests": 1
+          }
+        }
+      ]
+    },
+    {
+      "round": 7,
+      "app": "artery",
+      "path": "/hello",
+      "at": "2026-12-23T21:27:40.603Z",
+      "status": 200,
+      "clientMs": 204.1,
+      "version": "254593be-daa8-48fe-aaa3-71c45f74a275",
+      "deployStartupMs": 24,
+      "analytics": [
+        {
+          "dimensions": {
+            "eventType": "fetch",
+            "scriptName": "__unknown__"
+          },
+          "quantiles": {
+            "cpuTimeP50": 1440,
+            "memoryUsageBytesP50": 4044238,
+            "startupCpuTimeUsP50": 16364,
+            "wallTimeP50": 1615,
+            "wasmMemoryBytesP50": 2359296
+          },
+          "sum": {
+            "requests": 1
+          }
+        }
+      ]
+    },
+    {
+      "round": 7,
+      "app": "ts",
+      "path": "/hello",
+      "at": "2026-12-23T21:27:40.807Z",
+      "status": 200,
+      "clientMs": 290.7,
+      "version": "950d3e26-c4b8-4503-84ca-fe4b909d6fb9",
+      "deployStartupMs": 68,
+      "analytics": [
+        {
+          "dimensions": {
+            "eventType": "fetch",
+            "scriptName": "__unknown__"
+          },
+          "quantiles": {
+            "cpuTimeP50": 2204,
+            "memoryUsageBytesP50": 3932174,
+            "startupCpuTimeUsP50": 67644,
+            "wallTimeP50": 2434,
+            "wasmMemoryBytesP50": 0
+          },
+          "sum": {
+            "requests": 1
+          }
+        }
+      ]
+    },
+    {
+      "round": 8,
+      "app": "ts",
+      "path": "/post/post-060-meadow-hollow-harbor-saddle-umber-amber-isn-t-kiln",
+      "at": "2026-12-23T21:28:24.961Z",
+      "status": 200,
+      "clientMs": 469.9,
+      "version": "f438d7d6-ce8e-44bd-a62e-cf6c617f4fba",
+      "deployStartupMs": 40,
+      "analytics": [
+        {
+          "dimensions": {
+            "eventType": "fetch",
+            "scriptName": "__unknown__"
+          },
+          "quantiles": {
+            "cpuTimeP50": 39219,
+            "memoryUsageBytesP50": 5632860,
+            "startupCpuTimeUsP50": 73544,
+            "wallTimeP50": 100926,
+            "wasmMemoryBytesP50": 0
+          },
+          "sum": {
+            "requests": 1
+          }
+        }
+      ]
+    },
+    {
+      "round": 8,
+      "app": "artery",
+      "path": "/post/post-060-meadow-hollow-harbor-saddle-umber-amber-isn-t-kiln",
+      "at": "2026-12-23T21:28:25.432Z",
+      "status": 200,
+      "clientMs": 213.2,
+      "version": "a4291cc2-2292-4f84-9d0d-802829fb9cbc",
+      "deployStartupMs": 9,
+      "analytics": [
+        {
+          "dimensions": {
+            "eventType": "fetch",
+            "scriptName": "__unknown__"
+          },
+          "quantiles": {
+            "cpuTimeP50": 12442,
+            "memoryUsageBytesP50": 4287446,
+            "startupCpuTimeUsP50": 15107,
+            "wallTimeP50": 84090,
+            "wasmMemoryBytesP50": 2490368
+          },
+          "sum": {
+            "requests": 1
+          }
+        }
+      ]
+    },
+    {
+      "round": 9,
+      "app": "artery",
+      "path": "/hello",
+      "at": "2026-12-23T21:29:09.556Z",
+      "status": 200,
+      "clientMs": 196.9,
+      "version": "5e40b5fd-4a7c-4027-ab06-997d4e2e1a35",
+      "deployStartupMs": 12,
+      "analytics": [
+        {
+          "dimensions": {
+            "eventType": "fetch",
+            "scriptName": "__unknown__"
+          },
+          "quantiles": {
+            "cpuTimeP50": 1775,
+            "memoryUsageBytesP50": 4044238,
+            "startupCpuTimeUsP50": 21168,
+            "wallTimeP50": 2144,
+            "wasmMemoryBytesP50": 2359296
+          },
+          "sum": {
+            "requests": 1
+          }
+        }
+      ]
+    },
+    {
+      "round": 9,
+      "app": "ts",
+      "path": "/hello",
+      "at": "2026-12-23T21:29:09.753Z",
+      "status": 200,
+      "clientMs": 164.6,
+      "version": "b50c4482-a27a-4b6c-9b21-f75a8646877b",
+      "deployStartupMs": 33,
+      "analytics": [
+        {
+          "dimensions": {
+            "eventType": "fetch",
+            "scriptName": "__unknown__"
+          },
+          "quantiles": {
+            "cpuTimeP50": 3258,
+            "memoryUsageBytesP50": 3932174,
+            "startupCpuTimeUsP50": 41569,
+            "wallTimeP50": 3575,
+            "wasmMemoryBytesP50": 0
+          },
+          "sum": {
+            "requests": 1
+          }
+        }
+      ]
+    },
+    {
+      "round": 10,
+      "app": "ts",
+      "path": "/post/post-060-meadow-hollow-harbor-saddle-umber-amber-isn-t-kiln",
+      "at": "2026-12-23T21:29:53.669Z",
+      "status": 200,
+      "clientMs": 241.5,
+      "version": "7ba77fd6-6c26-4bc8-a789-771a9ca2b68a",
+      "deployStartupMs": 32,
+      "analytics": [
+        {
+          "dimensions": {
+            "eventType": "fetch",
+            "scriptName": "__unknown__"
+          },
+          "quantiles": {
+            "cpuTimeP50": 31617,
+            "memoryUsageBytesP50": 5632860,
+            "startupCpuTimeUsP50": 40040,
+            "wallTimeP50": 97548,
+            "wasmMemoryBytesP50": 0
+          },
+          "sum": {
+            "requests": 1
+          }
+        }
+      ]
+    },
+    {
+      "round": 10,
+      "app": "artery",
+      "path": "/post/post-060-meadow-hollow-harbor-saddle-umber-amber-isn-t-kiln",
+      "at": "2026-12-23T21:29:53.911Z",
+      "status": 200,
+      "clientMs": 305.9,
+      "version": "1ca1d4ee-129a-48a6-af78-eba747b15c3c",
+      "deployStartupMs": 16,
+      "analytics": [
+        {
+          "dimensions": {
+            "eventType": "fetch",
+            "scriptName": "__unknown__"
+          },
+          "quantiles": {
+            "cpuTimeP50": 12767,
+            "memoryUsageBytesP50": 4287446,
+            "startupCpuTimeUsP50": 15981,
+            "wallTimeP50": 79562,
+            "wasmMemoryBytesP50": 2490368
+          },
+          "sum": {
+            "requests": 1
+          }
+        }
+      ]
+    }
+  ]
+}
