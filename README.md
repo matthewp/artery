@@ -76,9 +76,24 @@ and `artery.Sockets` (hibernatable WebSockets) reach its own state. See `example
 pub service chat.Room {
     fn post(room: artery.Durable, who: str, text: str) -> u64 fails { artery.BindingError };
     fn alarm(room: artery.Durable) fails { artery.BindingError };
+    fn init(room: artery.Durable) fails { artery.BindingError };   // once, when the object starts
 }
 
 // In a route: chat.Room.post(chat.Room.named("lobby"), "ada", "hi")?
+```
+
+Inside an object, `room.broadcast(text)` sends to every open socket in one call;
+`room.broadcast_except(socket, text)` skips one, and `room.broadcast_tagged(tag, text)` reaches
+the sockets a route accepted with `artery.websocket_tagged(room, [tag])`.
+
+D1 (and an object's SQL) answer `artery.Rows`: column names once, typed accessors, and
+`@derive(artery.FromRow)` to map rows onto a struct:
+
+```blood
+@derive(artery.FromRow)
+pub struct Post { pub slug: str, pub title: str, pub views: i64 }
+
+let posts: Vec<Post> = Db.rows("SELECT slug, title, views FROM posts", [])?.all()?
 ```
 
 A request's headers stay in JavaScript until Blood reads one: `req.header("content-type")`,
@@ -92,6 +107,10 @@ values with `req.cf_values.set(name, value)`.
 Bindings go in the app's `cloudflare.config.ts`; each is a service in `app/` named after it
 (`@derive(artery.Kv) @artery.binding("KV") pub service Counts { .. }`), and `artery build` checks
 the two agree.
+
+`artery build` and `artery deploy` run binaryen's `wasm-opt -O2` when it's installed (`npm
+install -D binaryen`, or `wasm-opt` on your `PATH`) and minify the JavaScript shim; without
+`wasm-opt` they build as before. `--debug` keeps both as they are.
 
 ## This repo
 

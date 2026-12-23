@@ -219,12 +219,16 @@ pub struct site.RoutesTopic {
       <tr><th>Kind</th><th>Operations a service may declare</th></tr>
       <tr><td><code>@derive(artery.Kv)</code></td><td><code>get</code>, <code>put</code>, <code>put_with</code> (an expiry), <code>delete</code>, <code>list</code> (by prefix, with a cursor)</td></tr>
       <tr><td><code>@derive(artery.R2)</code></td><td><code>get</code>, <code>put</code>, <code>head</code>, <code>delete</code>, <code>list</code>, <code>serve</code></td></tr>
-      <tr><td><code>@derive(artery.D1)</code></td><td><code>query</code> (rows back), <code>run</code> (changes and the last row id)</td></tr>
+      <tr><td><code>@derive(artery.D1)</code></td><td><code>rows</code> (the result as <code>artery.Rows</code>), <code>query</code> (the result as a list of <code>artery.Row</code>), <code>run</code> (changes and the last row id)</td></tr>
     </table>
     {store}
     <p>Use them like any other service:</p>
     {layer}
-    <p>R2's <code>serve</code> streams the object to the client without it passing through your code, answering conditional and range requests (ETag, 304, 206). D1 parameters are <code>artery.Value</code>s (<code>Null</code>, <code>Int</code>, <code>Real</code>, <code>Text</code>, <code>Blob</code>); a row has <code>.text(col)</code>, <code>.int(col)</code>, <code>.get(col)</code> and <code>.is_null(col)</code>.</p>
+    <p>R2's <code>serve</code> streams the object to the client without it passing through your code, answering conditional and range requests (ETag, 304, 206). D1 parameters are <code>artery.Value</code>s (<code>Null</code>, <code>Int</code>, <code>Real</code>, <code>Text</code>, <code>Blob</code>).</p>
+
+    <h2>Rows</h2>
+    <p><code>rows</code> answers an <code>artery.Rows</code>: the column names once, then the values, read where they lie. <code>rows.len()</code> counts the rows; <code>rows.text(i, "name")</code>, <code>.int</code>, <code>.real</code>, <code>.is_null</code> and <code>.value</code> read one cell, and <code>rows.row(i)</code> gives an <code>artery.Row</code> (with <code>.text(col)</code>, <code>.int(col)</code>, <code>.get(col)</code> and <code>.is_null(col)</code>).</p>
+    <p>With <code>@derive(artery.FromRow)</code> on a struct, <code>rows.all()</code> gives a <code>Vec</code> of it and <code>rows.first()</code> an <code>Option</code>, as in <code>item</code> above. Each field reads the column with its name, in any order; a field may be <code>str</code>, <code>i64</code>, <code>u64</code>, <code>f64</code>, <code>bool</code>, <code>Vec&lt;u8&gt;</code>, or an <code>Option</code> of one for a column that can be null. A missing column, a null in a field that isn't an <code>Option</code>, or a value of the wrong type fails with an <code>artery.BindingError</code> that names the field. Use <code>AS</code> in the SQL when a column's name isn't the field's.</p>
 
     <h2>Variables and fetch</h2>
     <ul>
@@ -253,10 +257,11 @@ pub struct site.BindingsTopic {
     <p>An object keeps its state in its own SQLite-backed storage, through two services (each operation is also a method on the <code>artery.Durable</code>):</p>
     <table>
       <tr><th>Service</th><th>Operations</th></tr>
-      <tr><td><code>artery.Storage</code></td><td><code>get</code>, <code>put</code>, <code>delete</code>, <code>list</code> (key-value); <code>sql</code> (rows) and <code>exec</code>; <code>set_alarm</code>, <code>set_alarm_in</code>, <code>alarm_at</code>, <code>cancel_alarm</code></td></tr>
-      <tr><td><code>artery.Sockets</code></td><td><code>send</code>, <code>sockets</code>, <code>close</code>, and <code>room.broadcast(text)</code> to every socket</td></tr>
+      <tr><td><code>artery.Storage</code></td><td><code>get</code>, <code>put</code>, <code>delete</code>, <code>list</code> (key-value); <code>rows</code> and <code>sql</code> (as for D1) and <code>exec</code>; <code>set_alarm</code>, <code>set_alarm_in</code>, <code>alarm_at</code>, <code>cancel_alarm</code></td></tr>
+      <tr><td><code>artery.Sockets</code></td><td><code>send</code>, <code>sockets</code>, <code>close</code>; <code>room.broadcast(text)</code> to every socket, <code>room.broadcast_except(socket, text)</code> to all but one, <code>room.broadcast_tagged(tag, text)</code> to the sockets with a tag</td></tr>
     </table>
-    <p>Some operation names are reserved for what Cloudflare sends the object: <code>alarm(room)</code> when an alarm fires, and <code>on_connect(room, socket)</code>, <code>on_message(room, socket, text)</code> and <code>on_close(room, socket, code, reason)</code> for WebSockets. A route answers <code>artery.websocket(Room.named(name))</code> to hand the connection to the object, which uses Cloudflare's hibernation API.</p>
+    <p>Some operation names are reserved for what the runtime does with the object: <code>init(room)</code> once when the object starts, <code>alarm(room)</code> when an alarm fires, and <code>on_connect(room, socket)</code>, <code>on_message(room, socket, text)</code> and <code>on_close(room, socket, code, reason)</code> for WebSockets. A route answers <code>artery.websocket(Room.named(name))</code> to hand the connection to the object, which uses Cloudflare's hibernation API. <code>artery.websocket_tagged(Room.named(name), ["mods"])</code> does the same and tags the socket, for <code>broadcast_tagged</code> (up to 9 tags, each at most 256 bytes).</p>
+    <p><code>init</code> is the place for <code>CREATE TABLE IF NOT EXISTS</code> and other setup. It runs before the first call, alarm or WebSocket event each time the object starts (the first time, and after it was evicted or hibernated), and nothing else reaches the object until it's done. If it fails, so does the event that started it, and the next one runs it again.</p>
 
     <h2>Rules</h2>
     <ul>
@@ -310,7 +315,7 @@ export default defineConfig({
       <tr><td><code>artery.Vars</code></td><td>Set with <code>artery.VarsControl.set(name, value)</code>.</td></tr>
       <tr><td><code>artery.Fetch</code></td><td>Answers what <code>artery.FetchControl.reply(url, response)</code> set; <code>.sent()</code> lists the requests.</td></tr>
       <tr><td><code>artery.Storage</code></td><td>Key-value storage per object in memory; SQL answered like D1 (<code>artery.StorageControl.answer_sql</code>, <code>.sql_log</code>, <code>.alarm_of</code>).</td></tr>
-      <tr><td><code>artery.Sockets</code></td><td><code>artery.SocketsControl.open(object)</code> connects a socket; <code>.sent(socket)</code> and <code>.is_open</code> check it.</td></tr>
+      <tr><td><code>artery.Sockets</code></td><td><code>artery.SocketsControl.open(object)</code> connects a socket (<code>.open_tagged(object, tags)</code> with tags); <code>.sent(socket)</code> and <code>.is_open</code> check it.</td></tr>
     </table>
     <p>Real SQL, and everything else exactly as Cloudflare does it, runs under <code>artery dev</code>.</p>
     """)

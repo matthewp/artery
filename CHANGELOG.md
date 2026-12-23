@@ -4,6 +4,34 @@ What changed in each release of [`artery-workers`](https://www.npmjs.com/package
 newest first. Artery is pre-alpha: until 1.0, any 0.x release may change the API. The same notes
 are on the site's [Releases](https://artery.matthew-51c.workers.dev/releases) page.
 
+## Unreleased
+
+- **Rows.** D1 services and Durable Objects can declare `rows(sql, params) -> artery.Rows`
+  (`room.rows(..)` inside an object): the column names once, then the values, read in place with
+  `rows.text(i, col)`, `.int`, `.real`, `.is_null`, `.value` and `.row(i)`. `@derive(artery.FromRow)`
+  maps rows onto a struct by field name, with `rows.all()` and `rows.first()`; a missing column,
+  an unexpected null or the wrong type fails with an `artery.BindingError` naming the field.
+  `query` and `sql` still answer `Vec<artery.Row>`. In tests, `artery.Rows.from(rows)`.
+- **`init` for Durable Objects.** An optional reserved operation, `fn init(obj: artery.Durable)
+  fails { artery.BindingError }`, runs once each time an object starts, before any call, alarm
+  or WebSocket event, with nothing else let in until it's done. The place for
+  `CREATE TABLE IF NOT EXISTS`.
+- **Broadcasting** is one call however many sockets are open, and has two variants:
+  `room.broadcast_except(socket, text)` and `room.broadcast_tagged(tag, text)`, for sockets a
+  route accepted with the new `artery.websocket_tagged(room, tags)`. As an operation:
+  `artery.Sockets.broadcast(room, text, artery.Broadcast { tag, except }) -> u64`. In tests,
+  `artery.SocketsControl.open_tagged(obj, tags)`.
+- **Smaller builds.** `artery build` and `artery deploy` minify the JavaScript shim, and run
+  binaryen's `wasm-opt -O2` when it's installed (`npm install -D binaryen`, or on `PATH`;
+  `ARTERY_WASM_OPT` names another, or `0` turns it off). Without it the build is as before.
+  `--debug` and `artery dev` skip both.
+- **Less work per request.** A route that doesn't wait on a binding is decoded once and answered
+  in a single call into the module, without a promise; responses build their headers as a plain
+  object; D1 and SQL results cross in a leaner format, all of their text encoded at once; template
+  escaping is table-driven; literal route patterns match without splitting the path.
+- Apps built with an earlier `artery` need `artery build` again (the module and the shim must
+  come from the same version, as always).
+
 ## 0.1.0 (2026-12-23)
 
 The first release.

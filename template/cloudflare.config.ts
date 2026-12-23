@@ -15,7 +15,7 @@ export default defineConfig({
 			NOTES: bindings.kv({ id: process.env.NOTES_KV_ID ?? "00000000000000000000000000000000" }),
 			FILES: bindings.r2({ name: "{{NAME}}-files" }),
 			// A D1 database: DB: bindings.d1({ name: "<db>", id: "<database id>" }), with
-			// @derive(artery.D1) @artery.binding("DB") pub service Db { fn query(..); fn run(..); }
+			// @derive(artery.D1) @artery.binding("DB") pub service Db { fn rows(..); fn run(..); }
 		},
 	},
 });

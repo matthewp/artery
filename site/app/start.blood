@@ -64,7 +64,7 @@ namespace site
     <table>
       <tr><td><code>artery new &lt;dir&gt;</code></td><td>Make a new app.</td></tr>
       <tr><td><code>artery test [args]</code></td><td>Run the app's tests natively (<code>blood test</code>).</td></tr>
-      <tr><td><code>artery build [--debug]</code></td><td>Build <code>build/app.wasm</code> and <code>build/worker.js</code>. <code>--debug</code> keeps function names, for profiles.</td></tr>
+      <tr><td><code>artery build [--debug]</code></td><td>Build <code>build/app.wasm</code> and <code>build/worker.js</code>. It minifies the JavaScript, and when binaryen's <code>wasm-opt</code> is installed (<code>npm install -D binaryen</code>, or on your <code>PATH</code>) it shrinks the module too. <code>--debug</code> does neither and keeps function names, for profiles.</td></tr>
       <tr><td><code>artery dev [args]</code></td><td>Build, run <code>cf dev</code>, and rebuild when <code>app/</code> changes.</td></tr>
       <tr><td><code>artery deploy [args]</code></td><td>Build, then <code>cf deploy</code>.</td></tr>
     </table>

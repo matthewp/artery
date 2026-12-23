@@ -5,11 +5,16 @@ namespace chat
 pub service chat.Room {
     fn post(room: artery.Durable, who: str, text: str) -> u64 fails { artery.BindingError };
     fn count(room: artery.Durable) -> u64 fails { artery.BindingError };
+    /// Runs once when the object starts, before anything else reaches it.
+    fn init(room: artery.Durable) fails { artery.BindingError };
 }
 
 pub layer chat.Room.Live: chat.Room needs { artery.Storage, artery.Sockets } {
-    fn post(room: artery.Durable, who: str, text: str) -> u64 fails { artery.BindingError } {
+    fn init(room: artery.Durable) fails { artery.BindingError } {
         let _ = room.exec("CREATE TABLE IF NOT EXISTS messages (who TEXT, text TEXT)", [])?
+    }
+
+    fn post(room: artery.Durable, who: str, text: str) -> u64 fails { artery.BindingError } {
         let r = room.exec("INSERT INTO messages (who, text) VALUES (?, ?)", [
             artery.Value.Text { value: who.clone() }, artery.Value.Text { value: text.clone() },
         ])?

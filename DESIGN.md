@@ -326,14 +326,19 @@ imports) and a `.Memory` layer (over the test stores in `artery.Testing`):
 ```blood
 @derive(artery.D1) @artery.binding("DB")
 pub service Db {
-    fn query(sql: str, params: Vec<artery.Value>) -> Vec<artery.Row> fails { artery.BindingError };
+    fn rows(sql: str, params: Vec<artery.Value>) -> artery.Rows fails { artery.BindingError };
     fn run(sql: str, params: Vec<artery.Value>) -> artery.D1Run fails { artery.BindingError };
 }
 
+@derive(artery.FromRow)
+pub struct Item { pub name: str, pub price: i64 }
+
 fn item(id: i64) -> artery.Response needs { Db } fails { artery.BindingError } {
-    let rows = Db.query("SELECT id, name, price FROM items WHERE id = ?", [artery.Value.Int { value: id }])?
-    if rows.len() == 0 { return artery.Response.not_found() }
-    artery.Response.json(200, "{\"name\":\"${rows[0].text("name")}\"}")
+    let found: Option<Item> = Db.rows("SELECT name, price FROM items WHERE id = ?", [artery.Value.Int { value: id }])?.first()?
+    match found {
+        .Some(it) => artery.Response.json(200, "{\"name\":\"${it.name}\"}"),
+        .None => artery.Response.not_found(),
+    }
 }
 ```
 
@@ -341,7 +346,7 @@ fn item(id: i64) -> artery.Response needs { Db } fails { artery.BindingError } {
 |---|---|---|
 | `@derive(artery.Kv)` | `get(key) -> Option<str>`, `put`, `put_with(key, value, artery.KvPut)`, `delete`, `list(artery.KvList) -> artery.KvPage` | `X.Memory` (`artery.KvMemory.Store`) |
 | `@derive(artery.R2)` | `get(key) -> Option<artery.Object>`, `put(key, body: [u8], content_type) -> artery.ObjectInfo`, `head`, `delete`, `list`, `serve(req, key)` | `X.Memory` |
-| `@derive(artery.D1)` | `query(sql, params: Vec<artery.Value>) -> Vec<artery.Row>`, `run(..) -> artery.D1Run { changes, last_row_id }` | `X.Memory` (`artery.D1Memory.Fake` + `artery.D1Control.answer(sql, rows)` / `.log()`) |
+| `@derive(artery.D1)` | `rows(sql, params: Vec<artery.Value>) -> artery.Rows`, `query(..) -> Vec<artery.Row>`, `run(..) -> artery.D1Run { changes, last_row_id }` | `X.Memory` (`artery.D1Memory.Fake` + `artery.D1Control.answer(sql, rows)` / `.log()`) |
 
 Outgoing fetch and variables stay single services:
 
@@ -353,6 +358,20 @@ Outgoing fetch and variables stay single services:
 All fail with `artery.BindingError { binding, reason }`. `artery.Value` is `Null | Int | Real | Text |
 Blob`; `artery.Row` has `.get(col)`, `.text(col)`, `.int(col)`, `.is_null(col)`.
 
+**Rows.** `rows` answers an `artery.Rows`: the column names once, the bytes the host sent, and
+two words per cell (tag and length; the integer, the real's bits, or the offset of its text).
+Nothing is made per cell until it's read: `rows.len()`, `rows.column(name) -> Option<u64>`,
+`rows.text(i, col)`, `.int`, `.real`, `.is_null`, `.value(i, col)`, `.value_at(i, c)`,
+`rows.row(i) -> artery.Row` and `rows.to_rows()`. `@derive(artery.FromRow)` on a struct writes
+`T.from_row(rows, i)`, reading each field from the column of the same name (fields `str`, `i64`,
+`u64`, `f64`, `bool`, `Vec<u8>`, or an `Option` of one; a struct or enum field is refused at
+compile time). `rows.all<T>() -> Vec<T>` and `rows.first<T>() -> Option<T>` map the result; both
+fail with an `artery.BindingError` naming the field when its column is missing, null (and the
+field isn't an `Option`) or of the wrong type. A column's index is looked up once per field and
+then checked by position, so the order of the `SELECT` doesn't matter. `query` stays, for code
+that wants `artery.Row` values; it decodes the same bytes. Tests answer with `artery.Row`s as
+before (`artery.Rows.from(rows)` turns them into an `artery.Rows`).
+
 `artery.D1Memory.Fake` is not a SQL engine: a test sets the rows a given statement answers and checks
 the log of what ran (`SELECT ... WHERE id = ? [3]`). Real SQL runs under `artery dev`.
 
@@ -361,7 +380,9 @@ every `.Live` layer) for the module entry. A `provide` may list layers the body 
 
 Wire formats (all little-endian, `artery/wire.blood`, `artery/d1.blood`, `artery/fetch.blood`,
 `artery/r2.blood`, mirrored in `js/shim.mjs`): the request as length-prefixed fields; D1 values
-as a tag byte and payload, rows as columns then values; a fetch response as status, header
+as a tag byte and payload; rows as the column names once, the row count, then per cell a tag (and
+a length for text and blobs), then every text and blob back to back (the shim encodes all of a
+result's text with one `encodeInto`); a fetch response as status, header
 lines, body; an R2 object as content type then body. A call that produces bytes returns their
 length (-1 none, -2 error with the message pending) and `artery_take` copies them in.
 
@@ -377,10 +398,15 @@ pub service chat.Room {
     fn visit(room: artery.Durable, last: u64) -> chat.Summary fails { artery.BindingError };
     fn remind(room: artery.Durable, text: str, seconds: u64) fails { artery.BindingError };
     fn alarm(room: artery.Durable) fails { artery.BindingError };
+    fn init(room: artery.Durable) fails { artery.BindingError };
     fn on_message(room: artery.Durable, socket: artery.Socket, text: str) fails { artery.BindingError };
 }
 
 pub layer chat.Room.Live: chat.Room needs { artery.Storage, artery.Sockets } {
+    fn init(room: artery.Durable) fails { artery.BindingError } {
+        let _ = room.exec("CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY, who TEXT, text TEXT)", [])?
+    }
+
     fn post(room: artery.Durable, who: str, text: str) -> u64 fails { artery.BindingError } {
         let r = room.exec("INSERT INTO messages (who, text) VALUES (?, ?)", [
             artery.Value.Text { value: who.clone() }, artery.Value.Text { value: text.clone() },
@@ -427,8 +453,8 @@ Inside the object:
 
 | Service | Operations (all take the object first) | Test layer |
 |---|---|---|
-| `artery.Storage` | `get(key) -> Option<str>`, `put`, `delete -> bool`, `list(artery.StorageList { prefix, start, limit }) -> Vec<artery.Stored>`, `sql(query, params) -> Vec<artery.Row>`, `exec(..) -> artery.D1Run`, `set_alarm(at_ms)`, `set_alarm_in(delay_ms)`, `alarm_at() -> Option<u64>`, `cancel_alarm()` | `artery.Storage.Memory` + `artery.StorageControl.answer_sql / sql_log / alarm_of` |
-| `artery.Sockets` | `send(socket, text)`, `sockets() -> Vec<artery.Socket>`, `close(socket, code, reason)`; `room.broadcast(text)` | `artery.Sockets.Memory` + `artery.SocketsControl.open(obj) / sent(socket) / is_open` |
+| `artery.Storage` | `get(key) -> Option<str>`, `put`, `delete -> bool`, `list(artery.StorageList { prefix, start, limit }) -> Vec<artery.Stored>`, `rows(query, params) -> artery.Rows`, `sql(query, params) -> Vec<artery.Row>`, `exec(..) -> artery.D1Run`, `set_alarm(at_ms)`, `set_alarm_in(delay_ms)`, `alarm_at() -> Option<u64>`, `cancel_alarm()` | `artery.Storage.Memory` + `artery.StorageControl.answer_sql / sql_log / alarm_of` |
+| `artery.Sockets` | `send(socket, text)`, `sockets() -> Vec<artery.Socket>`, `close(socket, code, reason)`, `broadcast(text, artery.Broadcast { tag, except }) -> u64`; `room.broadcast(text)`, `room.broadcast_except(socket, text)`, `room.broadcast_tagged(tag, text)` | `artery.Sockets.Memory` + `artery.SocketsControl.open(obj) / open_tagged(obj, tags) / sent(socket) / is_open` |
 
 Each is also a method on `artery.Durable` (`room.get("k")?`, `room.sql(..)?`, `room.send(s, "hi")?`).
 Both test layers are in `artery.Testing`. The memory storage keeps key-value pairs per object and
@@ -436,9 +462,23 @@ fakes SQL like `artery.D1.Fake` (canned answers, a log); the clock is 0, so `set
 reads back as 30000.
 
 Reserved operations, run by the runtime rather than through the stub (the stub refuses them):
-`alarm(obj)` when an alarm fires (a failure throws, so Cloudflare retries it), and for WebSockets
-`on_connect(obj, socket)`, `on_message(obj, socket, text: str)`,
-`on_close(obj, socket, code: u64, reason: str)`. A class declares only the ones it wants.
+`init(obj)` once when the object starts, `alarm(obj)` when an alarm fires (a failure throws, so
+Cloudflare retries it), and for WebSockets `on_connect(obj, socket)`, `on_message(obj, socket,
+text: str)`, `on_close(obj, socket, code: u64, reason: str)`. A class declares only the ones it
+wants.
+
+`init` is the place for `CREATE TABLE IF NOT EXISTS` and other setup. The shim runs it inside
+`ctx.blockConcurrencyWhile` before the first call, alarm, socket accept or socket event a new
+object instance (a fresh start, or a wake from hibernation) handles, so nothing else reaches the
+object until it's done. If it fails, that event fails too and the next one runs `init` again. A
+class without `init` costs one probe per isolate (the dispatch answers "no operation"), then
+nothing.
+
+Broadcasting is one call into the shim, whatever the number of sockets: it loops
+`ctx.getWebSockets(tag)` in JavaScript and answers how many it sent to. `except` skips one
+socket (the sender, say), and `tag` sends only to sockets accepted with that tag: the Worker
+route answers `artery.websocket_tagged(room, ["mods"])` instead of `artery.websocket(room)`
+(up to 9 tags of 256 bytes, Cloudflare's limits less the socket's own id).
 
 WebSockets: a Worker route answers `artery.websocket(chat.Room.named(name))`, a marker response;
 the shim checks the request is an upgrade (else 426) and hands it to the object's `fetch()`,
@@ -477,7 +517,7 @@ operation calling another object of its own class reaches its own layer, not the
 call in `provide { chat.Room.Stub } { .. }` and add `artery.ObjectHost` to the layer's `needs`
 (checked under `artery dev`); other classes' stubs are provided already; one failure type per operation;
 `list` and SQL results are read whole; no WebSocket auto-response or binary sends; no
-`blockConcurrencyWhile`, `getByName` or location hints; the storage fake has no SQL engine.
+`blockConcurrencyWhile` outside `init`, `getByName` or location hints; the storage fake has no SQL engine.
 
 ## Tooling
 
@@ -486,7 +526,7 @@ call in `provide { chat.Room.Stub } { .. }` and add `artery.ObjectHost` to the l
 | Command | Does |
 |---|---|
 | `artery new <dir>` | copies `template/`: `app/` (package, routes + layer + templates, tests), `workspace.blood`, `cloudflare.config.ts`, `package.json` |
-| `artery build [--debug]` (`--debug` keeps function names for profiles) | `build/app.wasm`, `build/shim.mjs`, `build/worker.js` (the config's entrypoint) |
+| `artery build [--debug]` (`--debug` keeps function names for profiles) | `build/app.wasm`, `build/shim.mjs`, `build/worker.js` (the config's entrypoint); a release build also runs `wasm-opt -O2` when it's installed and minifies the shim |
 | `artery test [args]` | `blood test <app package>`, natively |
 | `artery dev [args]` | build, then `cf dev` (local workerd with every binding simulated); rebuilds when `app/**/*.blood` changes, and on a compile error prints it and keeps serving the last good build |
 | `artery deploy [args]` | build, then `cf deploy` |
@@ -505,6 +545,17 @@ How an app is put together:
   test links when it sits in the app's package. So the per-app boilerplate is gone from the
   app; the tool writes it.
 - Bindings and variables live in `cloudflare.config.ts`, read by cf for both dev and deploy.
+- **Smaller bundles.** A release build (`artery build`, `artery deploy`) runs binaryen's
+  `wasm-opt -O2` over the module, with Blood's features named (`--enable-bulk-memory`,
+  `--enable-simd` and others: the module has no features section), and minifies the shim with
+  the esbuild that wrangler brings. `wasm-opt` is looked for in `ARTERY_WASM_OPT` (a path, or
+  `0` for off), then the app's `node_modules/.bin` (`npm install -D binaryen`), then `PATH`;
+  without it, or if it fails, the build says so and keeps Blood's module. It's not a dependency
+  of `artery-workers`: npm's `binaryen` is 114 MB unpacked and its JavaScript `wasm-opt` takes
+  ~12 s a build, too much to impose on every app for a few percent. On the blog bench, -O2 took
+  the module from 733 KB to 690 KB (250 to 243 KiB gzipped); -Os was 2 KiB smaller but slower on
+  workerd. The shim went from 48 KB to 24 KB (8 KiB gzipped). `--debug` and `artery dev` skip
+  both, so names survive for profiles.
 
 Clean timings for a new app: `artery test` 5.5 s, `artery build` 4 s, a rebuild under dev ~3 s.
 
@@ -514,11 +565,12 @@ Clean timings for a new app: `artery test` 5.5 s, `artery build` 4 s, a rebuild 
 JS shim (js/shim.mjs)                     Blood module (wasm32-unknown-unknown cdylib)
 ---------------------                     ----------------------------------------------
 method + url + handle -> bytes --blood_alloc-->
-artery_route(ptr, len) ----------------->  app.App.route_info(req): route number, reads body?
-[+ body, if it does]
 artery_handle(ptr, len) ---------------->  artery_handle(req: [u8]) -> u32
-  (through promising() unless the route     provide { artery.host.Worker, *.Live, app.App.Live }
-   is known not to wait)
+  (plain export first)                       decodes once; app.App.route_info(req)
+env.artery_go(info) -> 1 run / 0 stop  <--   artery.host.go(info): route number, reads body?
+  0: the shim reads the body, or the          (1: handle the request right here, the module
+     route waits, and it calls again          answers 0; 0: return 1 at once)
+     (through promising() if it waits)       provide { artery.host.Worker, *.Live, app.App.Live }
 env.artery_req_header(handle, name) <--      req.header("content-type") (sync, no JSPI)
 env.artery_req_cf(handle, name)     <--      req.cf("tlsClientKeyExchangeGroup") (sync)
 env.artery_kv_get / _d1 / _fetch /  <----      Notes.get(..), Db.query(..), ..
@@ -530,11 +582,16 @@ new Response(...)
 
 - **JSPI works with Blood's wasm**, locally (Node 24, workerd) and on Cloudflare, for every
   binding call.
-- **Headers stay in JavaScript.** The shim sends method, URL and a request handle to
-  `artery_route` (the Routes derive's `route_info`, exported by the CLI's glue), and the body too
-  only when the matched operation reads it. A header crosses when Blood reads it: a Cloudflare
+- **Headers stay in JavaScript.** The shim writes method, URL and a request handle, and the
+  body too only when the matched operation reads it. A header crosses when Blood reads it: a Cloudflare
   request carries ~18 headers, and turning them all into JS strings and bytes was the largest
   part of the gap to a JS Worker. See "Lazy request headers".
+- **One call for a route that doesn't wait.** The glue's `artery_handle` decodes the request,
+  works out the route (`route_info`) and asks the shim through `artery_go`: a route the shim
+  knows runs synchronously, whose body it has or doesn't need, goes on in the same call (so no
+  separate probe export, no second decode); otherwise the module stops and the shim reads the
+  body and calls again, under JSPI if the route waits. The shim's `fetch` answers such a request
+  with a `Response`, not a promise.
 - **JSPI only when a route waits.** A `promising` call costs ~20 µs on workerd. The shim learns,
   per route and isolate: after two JSPI runs with no binding call, the route runs through the
   plain export. If such a run reaches a binding after all, the shim refuses the call before it
@@ -546,6 +603,9 @@ new Response(...)
   lazy compilation of the request path into the isolate's startup (Cloudflare's reported startup
   went from 1-2 ms to ~10 ms) and out of the first request (on workerd: 8.4 ms of CPU down to
   ~1.9 ms, a JS Worker's 2.0). `blood(module, { warm: 0 })` turns it off.
+- **Responses:** `artery_respond` builds the headers as a plain object (a `Headers` only when a
+  name repeats), and caches the object per distinct header text: in workerd, `new Response(body,
+  { headers: [[k, v]] })` costs ~3 µs a header more than an object.
 - **Marshalling writes in place:** the request goes straight into the instance's memory (one
   allocation, `TextEncoder.encodeInto` per field); imports answer through one growing buffer
   (`Out`) rather than a small array per field.
@@ -709,8 +769,8 @@ roughly 30 seconds, then none; benchmarks should wait a minute after deploying.
 
 1. **CPU overhead vs JS** (above): now ~0.1 ms at the median for pure routes and ~0.2 ms for
    binding routes (less for routes that used to take the request for a header, and since lazy
-   headers, unmeasured, for any route that reads few). Next: one decode for probe and handle,
-   and the JSPI cost of each binding call.
+   headers, unmeasured, for any route that reads few). Probe and handle are now one call (see
+   "The Worker side"); next: the JSPI cost of each binding call.
 2. **Templates:** `Option` blocks, other integer widths, generic structs, partial attributes;
    whitespace control (the trailing newline of a template is dropped, inner indentation kept).
 3. **Routing:** several failure types per route; enum parameters; file uploads as bytes with
