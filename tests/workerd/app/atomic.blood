@@ -1,0 +1,78 @@
+namespace wk
+
+/// `end` is how the operation ends after it wrote: "ok", "fail" or "trap".
+@derive(artery.DurableObject) @artery.binding("ATOMIC")
+pub service wk.Atomic {
+    fn setup(o: artery.Durable) fails { artery.BindingError };
+    @artery.atomic
+    fn write(o: artery.Durable, end: str) -> u64 fails { artery.BindingError };
+    /// The same without @artery.atomic: what the tests would see if nothing rolled back.
+    fn loose_write(o: artery.Durable, end: str) -> u64 fails { artery.BindingError };
+    /// Asks for rollback, then writes, drops the table and answers what it saw on the way.
+    @artery.atomic
+    fn dry_run(o: artery.Durable) -> Vec<str> fails { artery.BindingError };
+    fn loose_rollback(o: artery.Durable) fails { artery.BindingError };
+    /// Writes, runs `bad` and catches its error, writes again; answers the error.
+    @artery.atomic
+    fn catching(o: artery.Durable, bad: str) -> str fails { artery.BindingError };
+    /// Writes, then calls what waits (and tries to catch the refusal).
+    @artery.atomic
+    fn wait(o: artery.Durable, on: str) -> str fails { artery.BindingError };
+    fn size(o: artery.Durable) -> u64 fails { artery.BindingError };
+    fn grow(o: artery.Durable, rows: u64) fails { artery.BindingError };
+}
+
+pub layer wk.Atomic.Live: wk.Atomic needs { artery.Storage, artery.Fetch, artery.ObjectHost } {
+    fn setup(o: artery.Durable) fails { artery.BindingError } {
+        let _ = o.exec("CREATE TABLE t (x INTEGER UNIQUE)", [])?
+        let _ = o.exec("INSERT INTO t VALUES (1)", [])?
+    }
+    fn write(o: artery.Durable, end: str) -> u64 fails { artery.BindingError } {
+        write_all(o, end)?
+    }
+    fn loose_write(o: artery.Durable, end: str) -> u64 fails { artery.BindingError } {
+        write_all(o, end)?
+    }
+    fn dry_run(o: artery.Durable) -> Vec<str> fails { artery.BindingError } {
+        o.rollback()?
+        let _ = write_all(o, "ok")?
+        let n: i64 = o.sql("SELECT count(*) AS n FROM t", [])?[0].int("n")
+        let _ = o.exec("DROP TABLE t", [])?
+        let left: i64 = o.sql("SELECT count(*) AS n FROM sqlite_master WHERE name = 't'", [])?[0].int("n")
+        ["rows $n", "tables $left", "key ${o.get("k")? ?? "none"}"]
+    }
+    fn loose_rollback(o: artery.Durable) fails { artery.BindingError } {
+        o.rollback()?
+    }
+    fn catching(o: artery.Durable, bad: str) -> str fails { artery.BindingError } {
+        let _ = o.exec("INSERT INTO t VALUES (2)", [])?
+        let why: str = try { let _ = o.sql(bad, [])?; "no error" } catch { artery.BindingError { reason, .. } => reason }
+        let _ = o.exec("INSERT INTO t VALUES (3)", [])?
+        why
+    }
+    fn wait(o: artery.Durable, on: str) -> str fails { artery.BindingError } {
+        let _ = write_all(o, "ok")?
+        try {
+            if on == "alarm" { o.set_alarm_in(60000)? }
+            if on == "fetch" { let _ = artery.Fetch.send(artery.Request.of("GET", "http://127.0.0.1:1/"))? }
+            if on == "object" { let _ = artery.ObjectHost.call(wk.Atomic.named("other"), "size", "")? }
+            "it ran"
+        } catch { artery.BindingError { reason, .. } => "caught: $reason" }
+    }
+    fn size(o: artery.Durable) -> u64 fails { artery.BindingError } {
+        o.database_size()?
+    }
+    fn grow(o: artery.Durable, rows: u64) fails { artery.BindingError } {
+        let _ = o.exec("CREATE TABLE IF NOT EXISTS big (b BLOB)", [])?
+        for _ in 0..rows { let _ = o.exec("INSERT INTO big VALUES (randomblob(10000))", [])? }
+    }
+}
+
+/// Two SQL statements and a key.
+priv fn write_all(o: artery.Durable, how: str) -> u64 needs { artery.Storage } fails { artery.BindingError } {
+    let _ = o.exec("INSERT INTO t VALUES (?)", [int(10)])?
+    let _ = o.exec("UPDATE t SET x = x + 100", [])?
+    o.put("k", "v")?
+    end(how)?
+    o.sql("SELECT count(*) AS n FROM t", [])?[0].int("n").to_u64()
+}

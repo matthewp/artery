@@ -1,0 +1,10 @@
+{
+	"name": "artery-workerd-tests",
+	"private": true,
+	"type": "module",
+	"artery": {
+		"package": "wk",
+		"app": "wk.App",
+		"layer": "wk.App.Live"
+	}
+}

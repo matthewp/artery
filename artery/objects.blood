@@ -37,6 +37,16 @@
 /// next one tries again. Nothing else is kept between calls: each call starts afresh, so what
 /// the object remembers is what it stored.
 ///
+/// `@artery.atomic` on an operation makes the whole call one SQLite transaction:
+///
+///     @artery.atomic
+///     fn transfer(bank: artery.Durable, from: str, to: str, amount: i64) fails { artery.BindingError };
+///
+/// What it wrote (SQL and key-value) is kept if it answers, and undone if it fails or traps, or
+/// if it called `bank.rollback()`, which still lets it answer. A SQL error it catches undoes only
+/// that statement. It can't wait on anything: KV, D1, R2, fetch, alarms and calls to
+/// other objects make the call fail, undone. WebSocket messages it sent are not taken back.
+///
 /// Tests provide the real layer with every object's storage in memory:
 /// `provide { artery.Testing, Room.Live, my.App.Live } { .. }`.
 namespace artery
@@ -55,14 +65,18 @@ pub fn artery.Durable.key(o: artery.Durable) -> str {
     if o.id.len() > 0 { "${o.binding}/id:${o.id}" } else { "${o.binding}/name:${o.name}" }
 }
 
+/// `@artery.atomic` on an operation of a `@derive(artery.DurableObject)` service: the call is one
+/// SQLite transaction; see the namespace doc above.
+pub trait atomic {}
+
 /// `@derive(artery.DurableObject)` on a service, with `@artery.binding("NAME")`: a class of
 /// Durable Objects; see the namespace doc above.
 @deriver(
     artery.derive_object,
     attr_owner: artery.binding,
-    outputs: ["layer {T}.Stub", "fn {T}.named", "fn {T}.id", "fn {T}.dispatch"],
+    outputs: ["layer {T}.Stub", "fn {T}.named", "fn {T}.id", "fn {T}.dispatch", "fn {T}.is_atomic"],
     uses: [
-        artery.binding, artery.Durable, artery.ObjectHost, artery.BindingError,
+        artery.binding, artery.atomic, artery.object_op_in, artery.Durable, artery.ObjectHost, artery.BindingError,
         artery.object_check, artery.object_result, artery.object_arg, artery.object_join, artery.object_arg_at,
         artery.object_no_op, artery.object_runtime_only, artery.durable_named, artery.durable_id,
     ],
@@ -122,6 +136,12 @@ pub fn artery.object_result<T: std.Json>(text: str, binding: str) -> T fails { a
     }
 }
 
+/// Whether `op` is one of `ops` (one per line).
+pub fn artery.object_op_in(ops: str, op: str) -> bool {
+    for x in ops.split("\n") { if x.len() > 0 && x == op { return true } }
+    false
+}
+
 /// What `dispatch` answers for an operation the class doesn't have.
 pub fn artery.object_no_op(binding: str, op: str) -> str fails { artery.BindingError } {
     fail artery.BindingError { binding: binding.clone(), reason: "no operation `$op`" }
@@ -167,6 +187,11 @@ pub service artery.Storage {
     fn rows(obj: artery.Durable, query: str, params: Vec<artery.Value>) -> artery.Rows fails { artery.BindingError };
     /// A statement run for its effect: rows written, and the last inserted rowid.
     fn exec(obj: artery.Durable, query: str, params: Vec<artery.Value>) -> artery.D1Run fails { artery.BindingError };
+    /// How big the object's database is, in bytes (`ctx.storage.sql.databaseSize`).
+    fn database_size(obj: artery.Durable) -> u64 fails { artery.BindingError };
+    /// Undoes everything the running `@artery.atomic` operation writes, before this and after,
+    /// once it ends; what it answers still reaches the caller. Fails in any other operation.
+    fn rollback(obj: artery.Durable) fails { artery.BindingError };
     /// The alarm, at `at_ms` (milliseconds since the epoch), replacing any other.
     fn set_alarm(obj: artery.Durable, at_ms: u64) fails { artery.BindingError };
     /// The alarm, `delay_ms` from now.
@@ -196,6 +221,12 @@ pub fn artery.Durable.rows(o: artery.Durable, query: str, params: Vec<artery.Val
 pub fn artery.Durable.exec(o: artery.Durable, query: str, params: Vec<artery.Value>) -> artery.D1Run needs { artery.Storage } fails { artery.BindingError } {
     artery.Storage.exec(o, query, params)?
 }
+pub fn artery.Durable.database_size(o: artery.Durable) -> u64 needs { artery.Storage } fails { artery.BindingError } {
+    artery.Storage.database_size(o)?
+}
+pub fn artery.Durable.rollback(o: artery.Durable) needs { artery.Storage } fails { artery.BindingError } {
+    artery.Storage.rollback(o)?
+}
 pub fn artery.Durable.set_alarm(o: artery.Durable, at_ms: u64) needs { artery.Storage } fails { artery.BindingError } {
     artery.Storage.set_alarm(o, at_ms)?
 }
@@ -211,11 +242,17 @@ pub fn artery.Durable.cancel_alarm(o: artery.Durable) needs { artery.Storage } f
 
 /// Lets a test read and set what `artery.Storage.Memory` holds beyond the stored values: the
 /// alarm an object set (it never fires by itself: call the `alarm` operation), the rows a SQL
-/// statement answers, and the statements that ran.
+/// statement answers, the statements that ran, the database's size, and whether `rollback()` was
+/// called.
 pub service artery.StorageControl {
     fn alarm_of(obj: artery.Durable) -> Option<u64>;
     fn answer_sql(query: str, rows: Vec<artery.Row>);
     fn sql_log() -> Vec<str>;
+    /// What `database_size` answers for `obj` from now on (until then, the bytes of its keys and
+    /// values).
+    fn set_database_size(obj: artery.Durable, bytes: u64);
+    /// Whether an operation on `obj` called `rollback()` since the last time this was asked.
+    fn rolled_back(obj: artery.Durable) -> bool;
 }
 
 priv struct StorageState {
@@ -223,14 +260,18 @@ priv struct StorageState {
     alarms: Map<str, u64>
     answers: Map<str, Vec<artery.Row>>
     log: Vec<str>
+    sizes: Map<str, u64>
+    rollbacks: Map<str, bool>
 }
 
 /// Every object's storage in memory, for tests (in `artery.Testing`). Key-value storage is real;
 /// SQL is not an engine (as with `artery.D1Memory.Fake`: canned answers and a log); the clock
-/// stands at 0, so `set_alarm_in(ms)` sets the alarm at `ms`.
+/// stands at 0, so `set_alarm_in(ms)` sets the alarm at `ms`. Nor are there transactions: a test
+/// calls the layer itself, so an `@artery.atomic` operation runs like any other, and `rollback()`
+/// undoes nothing but is noted for `artery.StorageControl.rolled_back`.
 pub layer artery.Storage.Memory: artery.Storage, artery.StorageControl {
     let state: std.sync.Shared<std.sync.Mutex<StorageState>> =
-        std.sync.Shared.new_mutex<StorageState>(StorageState { values: Map.new(), alarms: Map.new(), answers: Map.new(), log: [] })
+        std.sync.Shared.new_mutex<StorageState>(StorageState { values: Map.new(), alarms: Map.new(), answers: Map.new(), log: [], sizes: Map.new(), rollbacks: Map.new() })
     fn get(obj: artery.Durable, key: str) -> Option<str> fails { artery.BindingError } {
         let got: Option<str> = .None
         std.sync.Shared.with_mutex<StorageState, ()>(state) { mut st =>
@@ -296,6 +337,29 @@ pub layer artery.Storage.Memory: artery.Storage, artery.StorageControl {
         let _ = obj
         std.sync.Shared.with_mutex<StorageState, ()>(state) { mut st => st.log.push(artery.d1_describe(query, params)) }
         artery.D1Run { changes: 1 }
+    }
+    fn database_size(obj: artery.Durable) -> u64 fails { artery.BindingError } {
+        let size: u64 = 0
+        std.sync.Shared.with_mutex<StorageState, ()>(state) { mut st =>
+            let m: Map<str, str> = st.values.lookup(obj.key()) ?? Map.new()
+            for k in m.keys() { size += k.len() + (m.lookup(k) ?? "").len() }
+            size = st.sizes.lookup(obj.key()) ?? size
+        }
+        size
+    }
+    fn set_database_size(obj: artery.Durable, bytes: u64) {
+        std.sync.Shared.with_mutex<StorageState, ()>(state) { mut st => st.sizes.insert(obj.key(), bytes) }
+    }
+    fn rollback(obj: artery.Durable) fails { artery.BindingError } {
+        std.sync.Shared.with_mutex<StorageState, ()>(state) { mut st => st.rollbacks.insert(obj.key(), true) }
+    }
+    fn rolled_back(obj: artery.Durable) -> bool {
+        let got: bool = false
+        std.sync.Shared.with_mutex<StorageState, ()>(state) { mut st =>
+            got = st.rollbacks.lookup(obj.key()) ?? false
+            st.rollbacks.insert(obj.key(), false)
+        }
+        got
     }
     fn set_alarm(obj: artery.Durable, at_ms: u64) fails { artery.BindingError } {
         std.sync.Shared.with_mutex<StorageState, ()>(state) { mut st => st.alarms.insert(obj.key(), at_ms) }
@@ -542,6 +606,8 @@ priv struct OUses {
     runtime_only: std.meta.Def
     named: std.meta.Def
     by_id: std.meta.Def
+    atomic: std.meta.Def
+    op_in: std.meta.Def
 }
 
 priv fn orefuse(reason: str) -> std.meta.Refused {
@@ -554,7 +620,7 @@ priv fn is_unit(s: std.meta.Schema, ty: std.meta.Ty) -> bool {
 
 priv fn check_op(s: std.meta.Schema, target: str, op: std.meta.OpSig) fails { std.meta.Refused } {
     let name: str = op.sig.name.clone()
-    if name == "named" || name == "id" || name == "dispatch" || name == "key" {
+    if name == "named" || name == "id" || name == "dispatch" || name == "is_atomic" || name == "key" {
         fail orefuse("`$target.$name` would collide with the derived `$target.$name`; rename the operation")
     }
     let first_ok: bool = op.sig.params.len() > 0 && named_path(s, op.sig.params[0].ty) == "artery.Durable"
@@ -690,6 +756,8 @@ priv fn build_object(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta
         runtime_only: std.meta.declared_use(s, "artery.object_runtime_only")?,
         named: std.meta.declared_use(s, "artery.durable_named")?,
         by_id: std.meta.declared_use(s, "artery.durable_id")?,
+        atomic: std.meta.declared_use(s, "artery.atomic")?,
+        op_in: std.meta.declared_use(s, "artery.object_op_in")?,
     }
     let k: BindKind = BindKind { derive: "artery.DurableObject", what: "Durable Object", menu: [], host: u.host, memory: u.host }
     let binding: str = binding_name(s, target, k, attrs)?
@@ -743,6 +811,25 @@ priv fn build_object(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta
         needs: [target_ty],
         overflow: std.meta.OverflowMode.Default,
         body: dbody,
+    })
+
+    // Which operations the shim runs as a transaction.
+    let atomic: Vec<str> = []
+    for op in ops {
+        for a in op.attrs { if a.by.id == u.atomic.id { atomic.push(op.sig.name.clone()) } }
+    }
+    let names: std.meta.Expr = lit(mut b, std.text.join(atomic, "\n"))
+    let asked: std.meta.Expr = std.meta.param(mut b, 0u32)
+    let abody: std.meta.Expr = call(mut b, u.op_in, [], [std.meta.read_arg(names), std.meta.read_arg(asked)])
+    let s4: std.meta.Ty = std.meta.push_ty(mut b, std.meta.TyNode.Str)
+    let bool_ty: std.meta.Ty = std.meta.push_ty(mut b, std.meta.TyNode.Bool)
+    items.push(std.meta.Item.Fn {
+        name: "$target.is_atomic",
+        params: [std.meta.ParamSig { name: "op", ty: s4, convention: std.meta.Convention.Read, attrs: [], refined: .None }],
+        return_type: bool_ty,
+        needs: [],
+        overflow: std.meta.OverflowMode.Default,
+        body: abody,
     })
     std.meta.items(b, items)
 }

@@ -95,6 +95,63 @@ test "a route calls the object it names" {
     }
 }
 
+@derive(artery.DurableObject) @artery.binding("VAULT")
+pub service artery.ObVault {
+    @artery.atomic
+    fn put(vault: artery.Durable, value: str) fails { artery.BindingError };
+    fn read(vault: artery.Durable) -> str fails { artery.BindingError };
+    @artery.atomic
+    fn dry_run(vault: artery.Durable, value: str) -> str fails { artery.BindingError };
+    fn size(vault: artery.Durable) -> u64 fails { artery.BindingError };
+}
+
+pub layer artery.ObVault.Live: artery.ObVault needs { artery.Storage } {
+    fn put(vault: artery.Durable, value: str) fails { artery.BindingError } {
+        vault.put("v", value)?
+    }
+    fn read(vault: artery.Durable) -> str fails { artery.BindingError } {
+        vault.get("v")? ?? ""
+    }
+    fn dry_run(vault: artery.Durable, value: str) -> str fails { artery.BindingError } {
+        vault.rollback()?
+        vault.put("v", value)?
+        "wrote $value"
+    }
+    fn size(vault: artery.Durable) -> u64 fails { artery.BindingError } {
+        vault.database_size()?
+    }
+}
+
+test "is_atomic names exactly the @artery.atomic operations" {
+    assert artery.ObVault.is_atomic("put") && artery.ObVault.is_atomic("dry_run")
+    assert !artery.ObVault.is_atomic("read") && !artery.ObVault.is_atomic("") && !artery.ObVault.is_atomic("pu")
+    assert !artery.ObVault.is_atomic("put\ndry_run")
+    assert !artery.ObRoom.is_atomic("join") && !artery.ObRoom.is_atomic("")
+}
+
+test "a test sees that an operation asked for rollback" {
+    provide { artery.Testing, artery.ObVault.Live } {
+        let a = artery.ObVault.named("a")
+        artery.ObVault.put(a, "x")?
+        assert !artery.StorageControl.rolled_back(a)
+        assert artery.ObVault.dry_run(a, "y")? == "wrote y"
+        assert artery.StorageControl.rolled_back(a) && !artery.StorageControl.rolled_back(a)
+        assert !artery.StorageControl.rolled_back(artery.ObVault.named("b"))
+    }
+}
+
+test "database_size counts what the memory storage holds, or answers what a test set" {
+    provide { artery.Testing, artery.ObVault.Live } {
+        let a = artery.ObVault.named("a")
+        assert artery.ObVault.size(a)? == 0
+        artery.ObVault.put(a, "four")?
+        assert artery.ObVault.size(a)? == 5
+        artery.StorageControl.set_database_size(a, 1000000)
+        assert artery.ObVault.size(a)? == 1000000
+        assert artery.ObVault.size(artery.ObVault.named("b"))? == 0
+    }
+}
+
 priv struct ObHostLog {
     calls: Vec<str>
 }
