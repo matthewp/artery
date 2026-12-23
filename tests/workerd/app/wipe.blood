@@ -1,0 +1,36 @@
+namespace wk
+
+@derive(artery.DurableObject) @artery.binding("WIPE")
+pub service wk.Wipe {
+    /// A table, a key and an alarm in `ms`.
+    fn fill(o: artery.Durable, ms: u64) fails { artery.BindingError };
+    fn clear(o: artery.Durable) fails { artery.BindingError };
+    /// Writes a key, then calls delete_all.
+    @artery.atomic
+    fn clear_atomic(o: artery.Durable) -> str fails { artery.BindingError };
+    /// The key, and whether an alarm is set.
+    fn look(o: artery.Durable) -> Vec<str> fails { artery.BindingError };
+    fn alarm(o: artery.Durable) fails { artery.BindingError };
+}
+
+pub layer wk.Wipe.Live: wk.Wipe needs { artery.Storage } {
+    fn fill(o: artery.Durable, ms: u64) fails { artery.BindingError } {
+        let _ = o.exec("CREATE TABLE t (x)", [])?
+        let _ = o.exec("INSERT INTO t VALUES (randomblob(200000))", [])?
+        o.put("k", "v")?
+        o.set_alarm_in(ms)?
+    }
+    fn clear(o: artery.Durable) fails { artery.BindingError } {
+        o.delete_all()?
+    }
+    fn clear_atomic(o: artery.Durable) -> str fails { artery.BindingError } {
+        o.put("k", "changed")?
+        try { o.delete_all()?; "it ran" } catch { artery.BindingError { reason, .. } => "caught: $reason" }
+    }
+    fn look(o: artery.Durable) -> Vec<str> fails { artery.BindingError } {
+        [o.get("k")? ?? "none", if o.alarm_at()? is .None { "no alarm" } else { "alarm" }]
+    }
+    fn alarm(o: artery.Durable) fails { artery.BindingError } {
+        o.put("rang", o.name)?
+    }
+}

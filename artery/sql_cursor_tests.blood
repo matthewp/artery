@@ -35,7 +35,7 @@ test "a cursor answers only its own object, and refuses a cap of 0" {
         let other: bool = try { let _ = artery.durable_named("ROOMS", "attic").sql_next(c, 1, 1)?; false } catch { artery.BindingError { .. } => true }
         let zero: bool = try { let _ = o.sql_next(c, 0, 1)?; false } catch { artery.BindingError { .. } => true }
         assert other && zero
-        let _ = o.sql_close(c)?
+        o.delete_all()?
         assert artery.StorageControl.open_cursors(o) == 0
     }
 }

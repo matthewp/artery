@@ -613,7 +613,7 @@ export function blood(module, options = {}) {
         const st = storage(ctx, text(wp, wn));
         if (typeof st === "string") { hold(st); return -2; }
         const c = ctx.cursors?.get(id >>> 0);
-        if (!c || c.stats) { hold("that SQL cursor isn't open (a cursor ends with sql_close or the call that opened it)"); return -2; }
+        if (!c || c.stats) { hold("that SQL cursor isn't open (a cursor ends with sql_close, delete_all, or the call that opened it)"); return -2; }
         if (c.error !== null) { hold(c.error); return -2; }
         const rowCap = maxRows >>> 0, byteCap = maxBytes >>> 0;
         if (!rowCap || !byteCap) { hold("sql_next needs max_rows and max_bytes of at least 1"); return -2; }
@@ -652,6 +652,20 @@ export function blood(module, options = {}) {
         if (!c) { hold("that SQL cursor isn't from this call"); return -2; }
         try { const s = closeCursor(c); return hold(new Out(16).u64(s.read).u64(s.written).done()); } catch (e) { hold(String(e?.message ?? e)); return -2; }
       },
+      // Everything the object stores: its alarm (which deleteAll() leaves alone before
+      // compatibility date 2026-02-24), then its SQL tables and key-value pairs.
+      artery_st_delete_all: io(async (wp, wn) => {
+        const st = storage(ctx, text(wp, wn));
+        if (typeof st === "string") { hold(st); return -2; }
+        const state = ctx.object.state;
+        try {
+          closeCursors(ctx);
+          await st.deleteAlarm();
+          await st.deleteAll();
+          wiped.add(state);
+          return 0;
+        } catch (e) { hold(String(e?.message ?? e)); return -2; }
+      }),
       artery_st_alarm_set: io(async (wp, wn, ms, relative) => {
         const st = storage(ctx, text(wp, wn));
         if (typeof st === "string") { hold(st); return -2; }
@@ -778,6 +792,9 @@ export function blood(module, options = {}) {
     if (ctx.cursors !== null) for (const c of ctx.cursors.values()) if (!c.stats && !c.done && c.cur.rowsWritten > 0) return true;
     return false;
   }
+
+  // Objects emptied by delete_all, whose artery_meta table (their name) went with the rest.
+  const wiped = new WeakSet();
 
   // Each request served gets a handle, the number its artery.Request looks headers up by.
   let lastHandle = 0;
@@ -1082,6 +1099,7 @@ export function blood(module, options = {}) {
         return this.arteryStarted;
       }
       async artery(op, args, name) {
+        if (wiped.delete(this.ctx)) this.arteryName = undefined;
         let known = this.ctx.id.name ?? this.arteryName;
         if (name && !known) {
           this.arteryName = known = name;

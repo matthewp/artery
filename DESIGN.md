@@ -21,12 +21,12 @@ and run on homelab2, and a throwaway copy was measured on Cloudflare and then de
 | `request.cf` values: `req.cf(name) -> Option<str>`, read lazily like headers | ✅ | `artery/http.blood`, `artery_host/host.blood`, `js/shim.mjs` |
 | Bindings as services: `artery.Kv`, `artery.D1`, `artery.R2`, `artery.Fetch`, `artery.Vars` | ✅ | `artery/bindings.blood`, `artery/d1.blood`, `artery/r2.blood`, `artery/fetch.blood` |
 | Test layers for every binding, bundled as `artery.Testing` | ✅ | same files |
-| Durable Objects: `@derive(artery.DurableObject)` services, typed stubs, storage (KV, SQL, bounded SQL cursors, `@artery.atomic` transactions, `rollback`, `database_size`), alarms, hibernatable WebSockets, test layers | ✅ | `artery/objects.blood`, `artery/sql_cursor.blood`, `examples/chat` |
+| Durable Objects: `@derive(artery.DurableObject)` services, typed stubs, storage (KV, SQL, bounded SQL cursors, `@artery.atomic` transactions, `rollback`, `database_size`, `delete_all`), alarms, hibernatable WebSockets, test layers | ✅ | `artery/objects.blood`, `artery/sql_cursor.blood`, `examples/chat` |
 | Worker host: wasm32 cdylib + JS shim, JSPI for every binding call | ✅ | `artery_host/host.blood`, `js/shim.mjs` |
 | CLI: `artery new / build / test / dev / deploy` | ✅ | `bin/artery.mjs`, `template/` |
 | Runs under `cf dev` (local workerd) with KV, D1, R2 simulated and real outgoing fetch | ✅ | `examples/bench` |
 | Deployed and measured on Cloudflare, against a plain-JS twin | ✅ | below, "Measured on Cloudflare" |
-| 69 native tests, 46 compile-fail fixtures (run in parallel), 22 workerd Durable Object tests | ✅ | `blood test`, `sh tests/refusals/check.sh`, `tests/workerd/` |
+| 70 native tests, 46 compile-fail fixtures (run in parallel), 27 workerd Durable Object tests | ✅ | `blood test`, `sh tests/refusals/check.sh`, `tests/workerd/` |
 
 ## An app
 
@@ -497,7 +497,7 @@ How it maps onto the runtime:
 - **Storage is synchronous.** Objects are SQLite-backed, so `ctx.storage.kv`,
   `ctx.storage.sql`, `database_size`, `rollback` and bounded SQL cursors (`sql_open` / `sql_next`
   / `sql_close`) answer without a promise and the imports need no JSPI. Ordinary calls run under
-  JSPI (`promising`), since alarms, other objects, fetch and the Worker's bindings
+  JSPI (`promising`), since alarms, `delete_all`, other objects, fetch and the Worker's bindings
   wait. Operations marked `@artery.atomic` run through the plain synchronous export inside
   `ctx.storage.transactionSync(() => ...)`, rolling back on failure, trap, explicit `rollback()`,
   or any waiting import.

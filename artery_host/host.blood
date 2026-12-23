@@ -50,6 +50,8 @@ pub extern service artery.host.Sys {
     fn st_cursor_open(who: [u8], query: [u8], params: [u8]) -> i32 = "artery_st_cursor_open";
     fn st_cursor_next(who: [u8], cursor: u32, max_rows: u32, max_bytes: u32) -> i32 = "artery_st_cursor_next";
     fn st_cursor_close(who: [u8], cursor: u32) -> i32 = "artery_st_cursor_close";
+    /// Waits (JSPI), as the alarm calls do.
+    fn st_delete_all(who: [u8]) -> i32 = "artery_st_delete_all";
     fn st_alarm_set(who: [u8], ms: u64, relative: u32) -> i32 = "artery_st_alarm_set";
     fn st_alarm_get(who: [u8]) -> i32 = "artery_st_alarm_get";
     fn st_alarm_delete(who: [u8]) -> i32 = "artery_st_alarm_delete";
@@ -300,6 +302,10 @@ pub layer artery.Storage.Live: artery.Storage needs { artery.host.Sys } {
         if n < 0 { fail failed(obj.binding, n) }
         let bytes: Vec<u8> = taken_bytes(n)
         try { artery.decode_sql_stats(bytes)? } catch { std.Malformed { .. } => fail malformed(obj.binding) }
+    }
+    fn delete_all(obj: artery.Durable) fails { artery.BindingError } {
+        let n: i32 = artery.host.Sys.st_delete_all(who(obj))
+        if n < 0 { fail failed(obj.binding, n) }
     }
     fn set_alarm(obj: artery.Durable, at_ms: u64) fails { artery.BindingError } {
         let n: i32 = artery.host.Sys.st_alarm_set(who(obj), at_ms, 0)

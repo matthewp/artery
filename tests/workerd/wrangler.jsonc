@@ -3,6 +3,7 @@
 	"name": "artery-workerd-tests",
 	"exports": {
 		"Atomic": { "type": "durable-object", "storage": "sqlite" },
-		"Cursor": { "type": "durable-object", "storage": "sqlite" }
+		"Cursor": { "type": "durable-object", "storage": "sqlite" },
+		"Wipe": { "type": "durable-object", "storage": "sqlite" }
 	}
 }
