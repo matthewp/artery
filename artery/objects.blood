@@ -6,6 +6,7 @@
 ///         fn join(room: artery.Durable, name: str) -> u64 fails { artery.BindingError };
 ///         fn history(room: artery.Durable) -> Vec<str> fails { artery.BindingError };
 ///         fn alarm(room: artery.Durable) fails { artery.BindingError };   // optional
+///         fn init(room: artery.Durable) fails { artery.BindingError };    // optional
 ///     }
 ///
 ///     pub layer Room.Live: Room needs { artery.Storage } {
@@ -29,8 +30,12 @@
 /// Inside the object, its storage is reached through `artery.Storage`, written as methods on
 /// the object: `room.get(key)`, `room.put(key, value)`, `room.delete(key)`, `room.list(..)`,
 /// `room.sql(query, params)`, `room.exec(..)`, `room.set_alarm_in(ms)`. An `alarm` operation
-/// runs when the alarm fires. Nothing else is kept between calls: each call starts afresh, so
-/// what the object remembers is what it stored.
+/// runs when the alarm fires. An `init` operation runs once each time the object starts (when
+/// it is first used, and again after it was evicted or hibernated), before any other call,
+/// alarm or socket event reaches it, with other events held until it ends: the place for
+/// `CREATE TABLE IF NOT EXISTS`. If it fails, the event that started the object fails, and the
+/// next one tries again. Nothing else is kept between calls: each call starts afresh, so what
+/// the object remembers is what it stored.
 ///
 /// Tests provide the real layer with every object's storage in memory:
 /// `provide { artery.Testing, Room.Live, my.App.Live } { .. }`.
@@ -124,7 +129,9 @@ pub fn artery.object_no_op(binding: str, op: str) -> str fails { artery.BindingE
 
 /// What a stub answers for an operation only the runtime calls (`alarm`).
 pub fn artery.object_runtime_only(binding: str, op: str) fails { artery.BindingError } {
-    let when: str = if op == "alarm" { "when the object's alarm fires" } else { "for the object's WebSockets" }
+    let when: str = if op == "alarm" { "when the object's alarm fires" }
+        else if op == "init" { "once when the object starts, before anything else" }
+        else { "for the object's WebSockets" }
     fail artery.BindingError { binding: binding.clone(), reason: "`$op` runs $when; it isn't called through the stub" }
 }
 
@@ -359,11 +366,30 @@ pub fn artery.websocket(room: artery.Durable) -> artery.Response {
     res
 }
 
+/// `artery.websocket(room)`, with the socket tagged: `room.broadcast_tagged(tag, text)` reaches
+/// the sockets that have `tag`. Up to 9 tags of up to 256 bytes each (more is a 500).
+pub fn artery.websocket_tagged(room: artery.Durable, tags: Vec<str>) -> artery.Response {
+    let res: artery.Response = artery.websocket(room)
+    let enc: Vec<str> = []
+    for t in tags { enc.push(artery.url_encode(t)) }
+    res.headers.set("x-artery-ws-tags", std.text.join(enc, ","))
+    res
+}
+
+/// Which open sockets a broadcast goes to: those with `tag` (all, when empty), but not
+/// `except` (a socket's id; none, when empty).
+pub struct artery.Broadcast {
+    pub tag: str = ""
+    pub except: str = ""
+}
+
 /// The object's open sockets: send to them, list them, close them. Only inside the object.
 pub service artery.Sockets {
     fn send(obj: artery.Durable, socket: artery.Socket, text: str) fails { artery.BindingError };
     fn sockets(obj: artery.Durable) -> Vec<artery.Socket> fails { artery.BindingError };
     fn close(obj: artery.Durable, socket: artery.Socket, code: u64, reason: str) fails { artery.BindingError };
+    /// `text` to every open socket `to` picks, in one call to the host; how many it went to.
+    fn broadcast(obj: artery.Durable, text: str, to: artery.Broadcast) -> u64 fails { artery.BindingError };
 }
 
 pub fn artery.Durable.send(o: artery.Durable, socket: artery.Socket, text: str) needs { artery.Sockets } fails { artery.BindingError } {
@@ -377,13 +403,23 @@ pub fn artery.Durable.close(o: artery.Durable, socket: artery.Socket, code: u64,
 }
 /// `text` to every open socket.
 pub fn artery.Durable.broadcast(o: artery.Durable, text: str) needs { artery.Sockets } fails { artery.BindingError } {
-    for sk in artery.Sockets.sockets(o)? { artery.Sockets.send(o, sk, text)? }
+    let _ = artery.Sockets.broadcast(o, text, artery.Broadcast {})?
+}
+/// `text` to every open socket but `socket` (the sender, say).
+pub fn artery.Durable.broadcast_except(o: artery.Durable, socket: artery.Socket, text: str) needs { artery.Sockets } fails { artery.BindingError } {
+    let _ = artery.Sockets.broadcast(o, text, artery.Broadcast { except: socket.id.clone() })?
+}
+/// `text` to every open socket tagged `tag` (`artery.websocket_tagged`).
+pub fn artery.Durable.broadcast_tagged(o: artery.Durable, tag: str, text: str) needs { artery.Sockets } fails { artery.BindingError } {
+    let _ = artery.Sockets.broadcast(o, text, artery.Broadcast { tag: tag.clone() })?
 }
 
 /// Lets a test stand in for clients: open a socket on an object (then call the class's
 /// `on_message` with it), and read what the object sent and whether it closed it.
 pub service artery.SocketsControl {
     fn open(obj: artery.Durable) -> artery.Socket;
+    /// A socket with tags, as `artery.websocket_tagged` makes.
+    fn open_tagged(obj: artery.Durable, tags: Vec<str>) -> artery.Socket;
     fn sent(socket: artery.Socket) -> Vec<str>;
     fn is_open(socket: artery.Socket) -> bool;
 }
@@ -391,13 +427,14 @@ pub service artery.SocketsControl {
 priv struct SocketsState {
     open: Map<str, Vec<str>>
     sent: Map<str, Vec<str>>
+    tags: Map<str, Vec<str>>
     next: u64
 }
 
 /// Sockets in memory, for tests (in `artery.Testing`).
 pub layer artery.Sockets.Memory: artery.Sockets, artery.SocketsControl {
     let state: std.sync.Shared<std.sync.Mutex<SocketsState>> =
-        std.sync.Shared.new_mutex<SocketsState>(SocketsState { open: Map.new(), sent: Map.new(), next: 0 })
+        std.sync.Shared.new_mutex<SocketsState>(SocketsState { open: Map.new(), sent: Map.new(), tags: Map.new(), next: 0 })
     fn send(obj: artery.Durable, socket: artery.Socket, text: str) fails { artery.BindingError } {
         let ok: bool = false
         std.sync.Shared.with_mutex<SocketsState, ()>(state) { mut st =>
@@ -426,6 +463,20 @@ pub layer artery.Sockets.Memory: artery.Sockets, artery.SocketsControl {
             st.open.insert(obj.key(), rest)
         }
     }
+    fn broadcast(obj: artery.Durable, text: str, to: artery.Broadcast) -> u64 fails { artery.BindingError } {
+        let n: u64 = 0
+        std.sync.Shared.with_mutex<SocketsState, ()>(state) { mut st =>
+            for id in st.open.lookup(obj.key()) ?? [] {
+                if id == to.except { continue }
+                if to.tag.len() > 0 && !(st.tags.lookup(id) ?? []).contains(to.tag) { continue }
+                let got: Vec<str> = st.sent.lookup(id) ?? []
+                got.push(text.clone())
+                st.sent.insert(id.clone(), got)
+                n += 1
+            }
+        }
+        n
+    }
     fn open(obj: artery.Durable) -> artery.Socket {
         let id: str = ""
         std.sync.Shared.with_mutex<SocketsState, ()>(state) { mut st =>
@@ -434,6 +485,18 @@ pub layer artery.Sockets.Memory: artery.Sockets, artery.SocketsControl {
             let ids: Vec<str> = st.open.lookup(obj.key()) ?? []
             ids.push(id.clone())
             st.open.insert(obj.key(), ids)
+        }
+        artery.Socket { id }
+    }
+    fn open_tagged(obj: artery.Durable, tags: Vec<str>) -> artery.Socket {
+        let id: str = ""
+        std.sync.Shared.with_mutex<SocketsState, ()>(state) { mut st =>
+            st.next += 1
+            id = "socket-${st.next}"
+            let ids: Vec<str> = st.open.lookup(obj.key()) ?? []
+            ids.push(id.clone())
+            st.open.insert(obj.key(), ids)
+            st.tags.insert(id.clone(), tags.clone())
         }
         artery.Socket { id }
     }
@@ -498,6 +561,9 @@ priv fn check_op(s: std.meta.Schema, target: str, op: std.meta.OpSig) fails { st
     if name == "alarm" && (op.sig.params.len() != 1 || !is_unit(s, op.sig.return_type)) {
         fail orefuse("`$target.alarm` runs when the object's alarm fires: declare it `fn alarm(obj: artery.Durable) fails { artery.BindingError };`")
     }
+    if name == "init" && (op.sig.params.len() != 1 || !is_unit(s, op.sig.return_type)) {
+        fail orefuse("`$target.init` runs once when the object starts: declare it `fn init(obj: artery.Durable) fails { artery.BindingError };`")
+    }
     let socket_shape: Vec<str> = if name == "on_connect" { ["artery.Socket"] }
         else if name == "on_message" { ["artery.Socket", "str"] }
         else if name == "on_close" { ["artery.Socket", "u64", "str"] }
@@ -527,7 +593,7 @@ priv fn durable_of(mut b: std.meta.Builder, u: OUses, binding: str, by_name: boo
 
 /// The stub's body for `op`: the arguments as JSON lines, `ObjectHost.call`, the result decoded.
 priv fn stub_body(mut b: std.meta.Builder, s: std.meta.Schema, u: OUses, binding: str, op: std.meta.OpSig) -> std.meta.Expr {
-    if op.sig.name == "alarm" || op.sig.name == "on_connect" || op.sig.name == "on_message" || op.sig.name == "on_close" {
+    if op.sig.name == "alarm" || op.sig.name == "init" || op.sig.name == "on_connect" || op.sig.name == "on_message" || op.sig.name == "on_close" {
         let bl: std.meta.Expr = lit(mut b, binding)
         let on: std.meta.Expr = lit(mut b, op.sig.name)
         let c: std.meta.Expr = call(mut b, u.runtime_only, [], [std.meta.read_arg(bl), std.meta.read_arg(on)])

@@ -232,6 +232,8 @@ pub fn blog.slugify(title: str) -> str {
 /// socket on the post.
 @derive(artery.DurableObject) @artery.binding("COMMENTS")
 pub service blog.Comments {
+    /// The object started: make sure its table is there.
+    fn init(thread: artery.Durable) fails { artery.BindingError };
     /// A reader joined: send them the last 20 comments.
     fn on_connect(thread: artery.Durable, socket: artery.Socket) fails { artery.BindingError };
     /// A reader sent a comment: store it and send it to everyone.
@@ -239,8 +241,11 @@ pub service blog.Comments {
 }
 
 pub layer blog.Comments.Live: blog.Comments needs { artery.Storage, artery.Sockets } {
+    fn init(thread: artery.Durable) fails { artery.BindingError } {
+        let _ = thread.exec("CREATE TABLE IF NOT EXISTS comments (id INTEGER PRIMARY KEY, author TEXT NOT NULL, text TEXT NOT NULL)", [])?
+    }
+
     fn on_connect(thread: artery.Durable, socket: artery.Socket) fails { artery.BindingError } {
-        schema(thread)?
         let rows: Vec<artery.Row> = thread.sql(
             "SELECT id, author, text FROM (SELECT id, author, text FROM comments ORDER BY id DESC LIMIT 20) ORDER BY id",
             [],
@@ -265,16 +270,9 @@ pub layer blog.Comments.Live: blog.Comments needs { artery.Storage, artery.Socke
             thread.send(socket, std.json.encode(blog.Problem { error: "author must be 1-60 characters and text 1-2000" }))?
             return
         }
-        schema(thread)?
         let r: artery.D1Run = thread.exec("INSERT INTO comments (author, text) VALUES (?, ?)", [
             artery.Value.Text { value: author.clone() }, artery.Value.Text { value: words.clone() },
         ])?
         thread.broadcast(std.json.encode(blog.Comment { id: r.last_row_id, author, text: words }))?
     }
-}
-
-/// The comments table. A Durable Object here keeps no state between calls (each runs on a
-/// pooled instance), so there is no constructor to create it once: every call makes sure.
-priv fn schema(thread: artery.Durable) needs { artery.Storage } fails { artery.BindingError } {
-    let _ = thread.exec("CREATE TABLE IF NOT EXISTS comments (id INTEGER PRIMARY KEY, author TEXT NOT NULL, text TEXT NOT NULL)", [])?
 }

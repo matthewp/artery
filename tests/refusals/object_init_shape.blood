@@ -1,0 +1,7 @@
+/// expect: `Room.init` runs once when the object starts
+namespace artery.refusals
+
+@derive(artery.DurableObject) @artery.binding("ROOMS")
+pub service artery.refusals.Room {
+    fn init(room: artery.Durable) -> u64 fails { artery.BindingError };
+}

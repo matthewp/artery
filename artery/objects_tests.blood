@@ -121,3 +121,77 @@ test "the stub sends a call as JSON and decodes the answer" {
         assert alarm
     }
 }
+
+@derive(artery.DurableObject) @artery.binding("HALLS")
+pub service artery.ObHall {
+    fn on_message(hall: artery.Durable, socket: artery.Socket, text: str) fails { artery.BindingError };
+}
+
+pub layer artery.ObHall.Live: artery.ObHall needs { artery.Sockets } {
+    fn on_message(hall: artery.Durable, socket: artery.Socket, text: str) fails { artery.BindingError } {
+        if text.starts_with("all:") { hall.broadcast(text[4..].clone())? }
+        else if text.starts_with("others:") { hall.broadcast_except(socket, text[7..].clone())? }
+        else if text.starts_with("staff:") { hall.broadcast_tagged("staff", text[6..].clone())? }
+        else { hall.send(socket, "?")? }
+    }
+}
+
+test "broadcast reaches every open socket, all but one, or those with a tag" {
+    provide { artery.Testing, artery.ObHall.Live } {
+        let hall = artery.ObHall.named("main")
+        let a = artery.SocketsControl.open(hall)
+        let b = artery.SocketsControl.open_tagged(hall, ["staff"])
+        let c = artery.SocketsControl.open_tagged(hall, ["guest", "staff"])
+        let elsewhere = artery.SocketsControl.open(artery.ObHall.named("annex"))
+        artery.ObHall.on_message(hall, a, "all:hi")?
+        artery.ObHall.on_message(hall, a, "others:bye")?
+        artery.ObHall.on_message(hall, b, "staff:meeting")?
+        assert artery.SocketsControl.sent(a) == ["hi"]
+        assert artery.SocketsControl.sent(b) == ["hi", "bye", "meeting"]
+        assert artery.SocketsControl.sent(c) == ["hi", "bye", "meeting"]
+        assert artery.SocketsControl.sent(elsewhere) == []
+        artery.Sockets.close(hall, c, 1000, "")?
+        assert artery.Sockets.broadcast(hall, "late", artery.Broadcast { tag: "staff" })? == 1
+        assert artery.Sockets.broadcast(hall, "last", artery.Broadcast { except: a.id })? == 1
+        assert artery.SocketsControl.sent(b) == ["hi", "bye", "meeting", "late", "last"]
+    }
+}
+
+test "websocket_tagged carries the socket's tags to the shim, URL-encoded" {
+    let res = artery.websocket_tagged(artery.ObHall.named("main"), ["staff", "a,b"])
+    assert res.headers.get("x-artery-ws-tags") == .Some("staff,a%2Cb")
+    assert res.headers.get("x-artery-ws-binding") == .Some("HALLS")
+}
+
+@derive(artery.DurableObject) @artery.binding("LEDGERS")
+pub service artery.ObLedger {
+    fn init(ledger: artery.Durable) fails { artery.BindingError };
+    fn add(ledger: artery.Durable, amount: i64) fails { artery.BindingError };
+}
+
+pub layer artery.ObLedger.Live: artery.ObLedger needs { artery.Storage } {
+    fn init(ledger: artery.Durable) fails { artery.BindingError } {
+        let _ = ledger.exec("CREATE TABLE IF NOT EXISTS entries (amount INTEGER)", [])?
+    }
+    fn add(ledger: artery.Durable, amount: i64) fails { artery.BindingError } {
+        let _ = ledger.exec("INSERT INTO entries (amount) VALUES (?)", [artery.Value.Int { value: amount }])?
+    }
+}
+
+test "init is an operation like the others: tests call it, dispatch runs it, the stub refuses it" {
+    provide { artery.Testing, artery.ObLedger.Live } {
+        let l = artery.ObLedger.named("books")
+        artery.ObLedger.init(l)?
+        assert artery.ObLedger.dispatch(l, "add", "5")? == ""
+        assert artery.ObLedger.dispatch(l, "init", "")? == ""
+        assert artery.StorageControl.sql_log() == [
+            "CREATE TABLE IF NOT EXISTS entries (amount INTEGER)",
+            "INSERT INTO entries (amount) VALUES (?) [5]",
+            "CREATE TABLE IF NOT EXISTS entries (amount INTEGER)",
+        ]
+    }
+    provide { artery.ObjectHost.Seven, artery.ObLedger.Stub } {
+        let reason: str = try { artery.ObLedger.init(artery.ObLedger.named("books"))?; "" } catch { artery.BindingError { reason, .. } => reason }
+        assert reason == "`init` runs once when the object starts, before anything else; it isn't called through the stub"
+    }
+}

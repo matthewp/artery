@@ -209,6 +209,16 @@ function decodeRequest(b) {
 // `request.cf[name]` as the module reads it: a string as it is (so "UNK" stays "UNK"), a finite
 // number or a boolean as String() writes it, anything else (missing, null, an object or array,
 // no `cf` at all) null. Only the object's own keys count, so "toString" finds nothing.
+// A socket's own tags from artery.websocket_tagged (comma-separated, each URL-encoded), or null
+// when there are too many or one is too long. Cloudflare allows 10 per socket; the first is its id.
+const TAGS_MAX = 9;
+function socketTags(list) {
+  if (!list) return [];
+  const tags = list.split(",").map((t) => decodeURIComponent(t)).filter(Boolean);
+  if (tags.length > TAGS_MAX || tags.some((t) => enc.encode(t).length > 256)) return null;
+  return tags;
+}
+
 export function cfText(cf, name) {
   if (cf === null || typeof cf !== "object" || !Object.prototype.hasOwnProperty.call(cf, name)) return null;
   const v = cf[name];
@@ -500,17 +510,34 @@ export function blood(module, options = {}) {
         if (!ws) { hold(`socket ${text(sp, sn)} isn't open on this object`); return -2; }
         try { ws.send(text(tp, tn)); return 0; } catch (e) { hold(String(e?.message ?? e)); return -2; }
       },
+      // Ids are each socket's first tag, so listing reads no attachments.
       artery_ws_list: (wp, wn) => {
         const st = self(ctx, text(wp, wn));
         if (typeof st === "string") { hold(st); return -2; }
         try {
-          const ids = [];
+          let ids = "";
           for (const ws of st.getWebSockets()) {
             if (ws.readyState !== 1) continue;
-            const a = ws.deserializeAttachment();
-            if (a?.sid) ids.push(a.sid);
+            const sid = st.getTags(ws)[0];
+            if (sid) ids += ids ? `\n${sid}` : sid;
           }
-          return ids.length ? hold(ids.join("\n")) : 0;
+          return ids ? hold(ids) : 0;
+        } catch (e) { hold(String(e?.message ?? e)); return -2; }
+      },
+      // One string to many sockets in one crossing: those tagged `tag` (or all), but not the
+      // socket whose id is `except`. Answers how many it went to.
+      artery_ws_broadcast: (wp, wn, tp, tn, gp, gn, xp, xn) => {
+        const st = self(ctx, text(wp, wn));
+        if (typeof st === "string") { hold(st); return -2; }
+        try {
+          const msg = text(tp, tn), tag = text(gp, gn), except = text(xp, xn);
+          const skip = except ? st.getWebSockets(except)[0] : undefined;
+          let n = 0;
+          for (const ws of tag ? st.getWebSockets(tag) : st.getWebSockets()) {
+            if (ws === skip || ws.readyState !== 1) continue;
+            try { ws.send(msg); n++; } catch {}
+          }
+          return n;
         } catch (e) { hold(String(e?.message ?? e)); return -2; }
       },
       artery_ws_close: (wp, wn, sp, sn, code, rp, rn) => {
@@ -656,12 +683,17 @@ export function blood(module, options = {}) {
   // A route answered artery.websocket(room): hand the upgrade request to that object, whose
   // class's fetch() accepts the socket.
   async function connect(request, out, env, exec) {
-    let binding = "", name = "", id = "";
+    let binding = "", name = "", id = "", tags = "";
     for (const [k, v] of out.headers) {
       const n = k.toLowerCase();
       if (n === "x-artery-ws-binding") binding = v;
       else if (n === "x-artery-ws-name") name = decodeURIComponent(v);
       else if (n === "x-artery-ws-id") id = v;
+      else if (n === "x-artery-ws-tags") tags = v;
+    }
+    if (tags && !socketTags(tags)) {
+      console.error(`artery: a WebSocket takes up to ${TAGS_MAX} tags of up to 256 bytes each (artery.websocket_tagged)`);
+      return new Response("Internal Server Error\n", { status: 500 });
     }
     if ((request.headers.get("upgrade") ?? "").toLowerCase() !== "websocket") {
       return new Response("Upgrade Required: this is a WebSocket endpoint\n", { status: 426, headers: { upgrade: "websocket" } });
@@ -674,6 +706,8 @@ export function blood(module, options = {}) {
     const stub = id ? ns.get(ns.idFromString(id)) : ns.get(ns.idFromName(name));
     const headers = new Headers(request.headers);
     headers.set("x-artery-name", encodeURIComponent(name));
+    if (tags) headers.set("x-artery-tags", tags);
+    else headers.delete("x-artery-tags");
     return stub.fetch(new Request(request.url, { method: request.method, headers }));
   }
 
@@ -756,8 +790,27 @@ export function blood(module, options = {}) {
   function remembered(st) {
     try { return st.sql.exec("SELECT v FROM artery_meta WHERE k = 'name'").raw().next().value?.[0]; } catch { return undefined; }
   }
+  // Whether each class has an `init` operation: unknown until its first object starts.
+  const hasInit = new Map();
+  const NO_INIT = "no operation `init`";
   function objectClass(Base, binding) {
     return class extends Base {
+      // The class's `init` operation, once per instance of the class (each time the object
+      // starts), before its first event, with other events held (blockConcurrencyWhile) until
+      // it ends. A failure fails this event and leaves the next to try again.
+      arteryReady(name) {
+        if (this.arteryStarted) return this.arteryStarted;
+        if (hasInit.get(binding) === false) return (this.arteryStarted = Promise.resolve());
+        const run = async () => {
+          const [ok, out] = await object(this.ctx, this.env, binding, name, "init", "");
+          if (ok) hasInit.set(binding, true);
+          else if (out === NO_INIT) hasInit.set(binding, false);
+          else throw new Error(`${binding} init: ${out}`);
+        };
+        const started = this.ctx.blockConcurrencyWhile ? this.ctx.blockConcurrencyWhile(run) : run();
+        this.arteryStarted = started.catch((e) => { this.arteryStarted = null; throw e; });
+        return this.arteryStarted;
+      }
       async artery(op, args, name) {
         let known = this.ctx.id.name ?? this.arteryName;
         if (name && !known) {
@@ -768,10 +821,12 @@ export function blood(module, options = {}) {
             st.sql.exec("INSERT OR IGNORE INTO artery_meta (k, v) VALUES ('name', ?)", name);
           } catch {}
         }
+        try { await this.arteryReady(name || known || ""); } catch (e) { return [false, String(e?.message ?? e)]; }
         return object(this.ctx, this.env, binding, name || known || "", op, args);
       }
       async alarm() {
         const name = this.ctx.id.name ?? this.arteryName ?? remembered(this.ctx.storage) ?? "";
+        await this.arteryReady(name);
         const [ok, out] = await object(this.ctx, this.env, binding, name, "alarm", "");
         if (!ok) throw new Error(`${binding} alarm: ${out}`);
       }
@@ -784,9 +839,13 @@ export function blood(module, options = {}) {
           return new Response("Upgrade Required\n", { status: 426 });
         }
         const name = decodeURIComponent(request.headers.get("x-artery-name") ?? "") || (this.ctx.id.name ?? "");
+        try { await this.arteryReady(name); } catch (e) {
+          console.error(`artery: ${e?.message ?? e}`);
+          return new Response("Internal Server Error\n", { status: 500 });
+        }
         const [client, server] = Object.values(new WebSocketPair());
         const sid = crypto.randomUUID();
-        this.ctx.acceptWebSocket(server, [sid]);
+        this.ctx.acceptWebSocket(server, [sid, ...(socketTags(request.headers.get("x-artery-tags") ?? "") ?? [])]);
         server.serializeAttachment({ sid, name });
         await this.socketEvent(name, "on_connect", [{ id: sid }]);
         return new Response(null, { status: 101, webSocket: client });
@@ -806,6 +865,7 @@ export function blood(module, options = {}) {
         await this.socketEvent(a.name ?? "", "on_close", [{ id: a.sid }, 1006, "error"]);
       }
       async socketEvent(name, op, args) {
+        try { await this.arteryReady(name); } catch (e) { console.error(`artery: ${e?.message ?? e}; ${op} didn't run`); return; }
         const [ok, out] = await object(this.ctx, this.env, binding, name, op, args.map((x) => JSON.stringify(x)).join("\n"));
         if (!ok && out !== `no operation \`${op}\``) console.error(`artery: ${binding} ${op}: ${out}`);
       }

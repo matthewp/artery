@@ -47,6 +47,9 @@ pub extern service artery.host.Sys {
     fn ws_send(who: [u8], socket: [u8], text: [u8]) -> i32 = "artery_ws_send";
     fn ws_list(who: [u8]) -> i32 = "artery_ws_list";
     fn ws_close(who: [u8], socket: [u8], code: u32, reason: [u8]) -> i32 = "artery_ws_close";
+    /// `text` to every open socket tagged `tag` (all, when empty) but `except` (a socket id):
+    /// how many it went to. One call, however many sockets.
+    fn ws_broadcast(who: [u8], text: [u8], tag: [u8], except: [u8]) -> i32 = "artery_ws_broadcast";
     /// The answer to a Durable Object call: `ok` 1 with the result's JSON, 0 with the reason.
     fn object_reply(ok: u32, text: [u8]) = "artery_object_reply";
 }
@@ -288,6 +291,11 @@ pub layer artery.Sockets.Live: artery.Sockets needs { artery.host.Sys } {
     fn close(obj: artery.Durable, socket: artery.Socket, code: u64, reason: str) fails { artery.BindingError } {
         let n: i32 = artery.host.Sys.ws_close(who(obj), socket.id, small(code), reason)
         if n < 0 { fail failed(obj.binding, n) }
+    }
+    fn broadcast(obj: artery.Durable, text: str, to: artery.Broadcast) -> u64 fails { artery.BindingError } {
+        let n: i32 = artery.host.Sys.ws_broadcast(who(obj), text, to.tag, to.except)
+        if n < 0 { fail failed(obj.binding, n) }
+        n.to_u64()
     }
 }
 
