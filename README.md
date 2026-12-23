@@ -79,6 +79,10 @@ pub service chat.Room {
 A request's headers stay in JavaScript until Blood reads one: `req.header("content-type")`,
 `req.cookie("sid")` and header or cookie parameters each fetch just that header. Code that calls
 `req.header` names `artery.RequestData` in its `needs` (`artery.Testing` provides it for tests).
+Cloudflare's `request.cf` is read the same way: `req.cf("tlsClientKeyExchangeGroup")` is an
+`Option<str>`, with text exactly as Cloudflare gives it (`"UNK"` stays `.Some("UNK")`), numbers
+and booleans as text, and `.None` for a missing name, an object value or no `cf`. Tests set
+values with `req.cf_values.set(name, value)`.
 
 Bindings go in the app's `cloudflare.config.ts`; each is a service in `app/` named after it
 (`@derive(artery.Kv) @artery.binding("KV") pub service Counts { .. }`), and `artery build` checks

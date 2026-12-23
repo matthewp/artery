@@ -60,6 +60,7 @@ pub fn site.guide_topic(slug: str) -> Option<artery.Response> {
             basic: site.blood(s_hello_routes()),
             params: site.blood(s_params_routes()),
             fail: site.blood_bare(s_params_fail()),
+            cf: site.blood_bare(s_edge_layer()),
         })
     } else if slug == "bindings" {
         artery.render(site.BindingsTopic {
@@ -181,6 +182,15 @@ pub struct site.TemplatesTopic {
       <li>A parameter of type <code>artery.Request</code> gets the whole request. Reading its headers (<code>req.header("content-type")</code>, <code>req.cookie("sid")</code>) needs <code>artery.RequestData</code> in the layer's <code>needs</code>.</li>
     </ul>
 
+    <h2>Cloudflare's request details</h2>
+    <p><code>req.cf(name)</code> reads a value from Cloudflare's <code>request.cf</code>, such as <code>tlsClientKeyExchangeGroup</code>, <code>country</code> or <code>colo</code>. Like headers, it is fetched only when read, and needs <code>artery.RequestData</code>:</p>
+    {cf}
+    <ul>
+      <li>Text comes back exactly as Cloudflare gives it, so <code>"UNK"</code> (TLS was used, but no group was reported) stays <code>.Some("UNK")</code>, distinct from <code>.None</code>.</li>
+      <li>Numbers and booleans come back as text (<code>"13335"</code>, <code>"true"</code>). A missing name, an object value (<code>botManagement</code>) or a request with no <code>cf</code> at all is <code>.None</code>.</li>
+      <li>In tests, set values on the request: <code>req.cf_values.set("tlsClientKeyExchangeGroup", "X25519MLKEM768")</code>.</li>
+    </ul>
+
     <h2>Results and failures</h2>
     <p>A route returns an <code>artery.Response</code> (<code>.html</code>, <code>.text</code>, <code>.json</code>, <code>.redirect</code>, <code>.not_found</code>, or your own status and headers), a template or <code>artery.SafeHtml</code> as a 200 page, or a <code>str</code> as 200 text.</p>
     <p>It may declare one failure type that implements <code>artery.Fail</code>, which turns it into a response:</p>
@@ -191,6 +201,7 @@ pub struct site.RoutesTopic {
     basic: site.Code
     params: site.Code
     fail: site.Code
+    cf: site.Code
 }
 
 // --- Bindings -------------------------------------------------------------------------

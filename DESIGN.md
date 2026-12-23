@@ -18,6 +18,7 @@ and run on homelab2, and a throwaway copy was measured on Cloudflare and then de
 | `@derive(artery.Routes)` on a service: typed path params, 404/405 + `Allow`, HEAD, `artery.Fail` errors | ✅ | `artery/routes.blood`, `artery/router.blood` |
 | Query, form (urlencoded + multipart), header, cookie and JSON parameters by `@artery.from(..)`, 400s | ✅ | `artery/inputs.blood` |
 | Lazy request headers: `req.header` / `req.cookie` / header and cookie parameters ask the shim for one header when read (`artery.RequestData`) | ✅ | `artery/http.blood`, `artery_host/host.blood` |
+| `request.cf` values: `req.cf(name) -> Option<str>`, read lazily like headers | ✅ | `artery/http.blood`, `artery_host/host.blood`, `js/shim.mjs` |
 | Bindings as services: `artery.Kv`, `artery.D1`, `artery.R2`, `artery.Fetch`, `artery.Vars` | ✅ | `artery/bindings.blood`, `artery/d1.blood`, `artery/r2.blood`, `artery/fetch.blood` |
 | Test layers for every binding, bundled as `artery.Testing` | ✅ | same files |
 | Durable Objects: `@derive(artery.DurableObject)` services, typed stubs, storage (KV, SQL), alarms, hibernatable WebSockets, test layers | ✅ | `artery/objects.blood`, `examples/chat` |
@@ -519,6 +520,7 @@ artery_handle(ptr, len) ---------------->  artery_handle(req: [u8]) -> u32
   (through promising() unless the route     provide { artery.host.Worker, *.Live, app.App.Live }
    is known not to wait)
 env.artery_req_header(handle, name) <--      req.header("content-type") (sync, no JSPI)
+env.artery_req_cf(handle, name)     <--      req.cf("tlsClientKeyExchangeGroup") (sync)
 env.artery_kv_get / _d1 / _fetch /  <----      Notes.get(..), Db.query(..), ..
   _r2_* (WebAssembly.Suspending)               (the Blood stack is suspended meanwhile)
 env.artery_take                   <-----       copies the answer in
@@ -684,6 +686,18 @@ JavaScript Request and Blood asks for a header when it reads one.
 - **The query** is parsed from the URL, which the module has anyway.
 - **Passing the request on** (`artery.Fetch.send(req)`): `Fetch.Live` copies its headers out
   first (`req.all_headers()`), so they go with it.
+- **`request.cf`** goes the same way: `req.cf(name)` calls `artery.RequestData.cf(handle, name)`,
+  whose Live layer calls `env.artery_req_cf`, checked against the current handle like headers.
+  The answer is `Option<str>`, since most of what apps want there is text
+  (`tlsClientKeyExchangeGroup`, `country`, `colo`, `httpProtocol`). The shim's `cfText` decides
+  what crosses: a string verbatim (Cloudflare's `"UNK"`, "TLS was used but no group was
+  reported", must stay distinct from no value at all), a boolean or finite number as `String()`
+  writes it (`asn` is `"13335"`, `isEUCountry` `"true"`), and `null` (so `.None`) for a missing
+  or inherited key, `null`, an object or array (`botManagement`, `tlsClientAuth`), or a request
+  with no `cf` (a request built in Blood, a local dev server that gives none). Names are
+  case-sensitive, as Cloudflare spells them. Tests set values on the request itself
+  (`req.cf_values: artery.CfValues`, read first), like `req.headers`; the field isn't named
+  `cf`, which is the method. Outgoing fetches don't carry them.
 - `{T}.route_needs`, the `artery_needs` export and `artery_give` are gone. Not measured (no
   benchmark runs this time): a route that takes `artery.Request` and reads one header now pays
   for one header instead of ~18, and header parameters no longer write the request twice.

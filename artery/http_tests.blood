@@ -12,6 +12,20 @@ test "request path, query and headers" {
     assert artery.Request.of("GET", "/").path() == "/"
 }
 
+test "a test request's cf values: set ones verbatim, \"UNK\" distinct from missing" {
+    let r = artery.Request.of("GET", "/")
+    r.cf_values.set("tlsClientKeyExchangeGroup", "X25519")
+    r.cf_values.set("tlsClientKeyExchangeGroup", "X25519MLKEM768")
+    r.cf_values.set("colo", "UNK")
+    provide { artery.Testing } {
+        assert r.cf("tlsClientKeyExchangeGroup") == .Some("X25519MLKEM768")
+        assert r.cf("colo") == .Some("UNK")
+        assert r.cf("TLSClientKeyExchangeGroup") is .None
+        assert r.cf("country") is .None
+        assert artery.Request.of("GET", "/").cf("tlsClientKeyExchangeGroup") is .None
+    }
+}
+
 test "routes match literal, {name} and * segments" {
     let r = artery.Request.of("GET", "/hello/Ann%20Lee")
     let .Some(p) = r.route("GET", "/hello/{name}") else { assert false; return }
