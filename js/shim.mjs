@@ -1,6 +1,6 @@
 // The JavaScript side of an Artery Worker. It runs a Blood module built with
 // `--target wasm32-unknown-unknown --emit cdylib` that exports `artery_handle(req: [u8]) -> u32`
-// (and, from the CLI's glue, `artery_route`) and imports `env.artery_*` (artery_host/host.blood).
+// (which asks `artery_go` whether to go on once it knows the route) and imports `env.artery_*` (artery_host/host.blood).
 // The module gets a request's method, URL and (for routes that read it) body; its headers stay
 // here, and the module asks for one when it reads it (artery_req_header, synchronous), as do
 // `request.cf` values (artery_req_cf).
@@ -19,38 +19,34 @@ const NEVER_SYNC = -1;
 const NEEDS_JSPI = new Error("artery: this request waits on the Worker; running it again under JSPI");
 const RETRY = Symbol("retry under JSPI");
 const EMPTY = new Uint8Array(0);
-const NO_HEADERS = [];
 const HANDLE_MAX = 0x7fffffff;
 const WARM_HEADERS = [["accept", "*/*"], ["accept-encoding", "gzip, br"], ["cf-connecting-ip", "192.0.2.1"], ["cf-ray", "0000000000000000"], ["host", "artery.invalid"], ["user-agent", "artery-warm-up"]];
 
-// The request, in artery/wire.blood's format, written straight into the instance's memory: one
-// allocation sized for the worst case (3 UTF-8 bytes per UTF-16 unit), every string encoded in
-// place, then `handle`, the number the module asks for headers by. Answers [pointer, allocated
-// size, used size]. This runs on every request, mostly in isolates whose JavaScript isn't
-// optimized yet, so it avoids small allocations.
-function writeRequest(exports, method, url, headers, body, handle) {
-  const hs = [];
-  let size = 20 + 3 * (method.length + url.length) + body.length;
-  for (const [k, v] of headers) { hs.push(k, v); size += 8 + 3 * (k.length + v.length); }
-  const p = exports.blood_alloc(size, 16) >>> 0;
+// The request, in artery/wire.blood's format (method, URL, no headers: the module asks for
+// those, the body when the route reads it, the handle), written straight into the instance's
+// memory: one allocation sized for the worst case (3 UTF-8 bytes per UTF-16 unit), every
+// string encoded in place. Leaves its pointer, allocated and used size in it.p/size/used. This
+// runs on every request, mostly in isolates whose JavaScript isn't optimized yet, so it makes
+// no garbage: the views of memory are kept on the instance until the memory grows.
+function writeRequest(it, method, url, body, handle) {
+  const ex = it.inst.exports;
+  const size = 20 + 3 * (method.length + url.length) + body.length;
+  const p = ex.blood_alloc(size, 16) >>> 0;
   if (!p) throw new Error("blood_alloc failed");
-  const buf = exports.memory.buffer;
-  const bytes = new Uint8Array(buf, p, size);
-  const view = new DataView(buf, p, size);
-  let at = 0;
-  const str = (s) => {
-    const n = s.length ? enc.encodeInto(s, bytes.subarray(at + 4)).written : 0;
-    view.setUint32(at, n, true);
-    at += 4 + n;
-  };
-  str(method);
-  str(url);
-  view.setUint32(at, hs.length / 2, true); at += 4;
-  for (let i = 0; i < hs.length; i++) str(hs[i]);
-  view.setUint32(at, body.length, true); at += 4;
-  if (body.length) { bytes.set(body, at); at += body.length; }
-  view.setUint32(at, handle, true); at += 4;
-  return [p, size, at];
+  const buf = ex.memory.buffer;
+  if (it.buf !== buf) { it.buf = buf; it.u8 = new Uint8Array(buf); it.dv = new DataView(buf); }
+  const u8 = it.u8, dv = it.dv;
+  let at = p;
+  let n = method === "GET" ? 3 : enc.encodeInto(method, u8.subarray(at + 4, at + 4 + 3 * method.length)).written;
+  if (method === "GET") { u8[at + 4] = 71; u8[at + 5] = 69; u8[at + 6] = 84; }
+  dv.setUint32(at, n, true); at += 4 + n;
+  n = url.length ? enc.encodeInto(url, u8.subarray(at + 4, at + 4 + 3 * url.length)).written : 0;
+  dv.setUint32(at, n, true); at += 4 + n;
+  dv.setUint32(at, 0, true); at += 4;
+  dv.setUint32(at, body.length, true); at += 4;
+  if (body.length) { u8.set(body, at); at += body.length; }
+  dv.setUint32(at, handle, true); at += 4;
+  it.p = p; it.size = size; it.used = at - p;
 }
 
 // Strings, each u32 length + UTF-8, written into the instance's memory (a Durable Object call:
@@ -277,10 +273,11 @@ export function cfText(cf, name) {
 
 export function blood(module, options = {}) {
   const pool = [];
+  const respondCache = new Map();
   const reuse = options.pool !== false;
 
   function instantiate() {
-    const ctx = { env: null, exec: null, pending: null, out: null, warming: false, sync: false, io: 0, req: null, reqId: 0, object: null, reply: null };
+    const ctx = { env: null, exec: null, pending: null, out: null, warming: false, sync: false, io: 0, req: null, reqId: 0, info: -1, body: false, object: null, reply: null };
     let inst;
     // An import that waits on the Worker. Under a sync run (no JSPI) it refuses before doing
     // anything, so the request can be run again under JSPI without having started any I/O.
@@ -428,12 +425,20 @@ export function blood(module, options = {}) {
         ctx.pending = null;
         return len;
       },
-      // Headers as [name, value] pairs, straight into the Response; the body is copied out,
-      // since the instance's memory is reused.
+      // The response: headers as a plain object (workerd builds a Response from one in about
+      // half the time of [name, value] pairs), or a Headers when a name repeats; the body is
+      // copied out, since the instance's memory is reused. Marker headers (x-artery-r2-*,
+      // x-artery-ws-*) also keep the pairs, for serveR2 and connect.
       artery_respond: (status, hp, hn, bp, bn) => {
         const buf = inst.exports.memory.buffer;
         const lines = hn ? dec.decode(new Uint8Array(buf, hp >>> 0, hn >>> 0)) : "";
-        const headers = [];
+        const n = bn >>> 0;
+        const body = n ? new Uint8Array(buf, bp >>> 0, n).slice() : null;
+        // Most responses repeat a few header sets; a Response only reads the object, so the
+        // parsed one is shared.
+        const known = respondCache.get(lines);
+        if (known) { ctx.out = { status, headers: known, pairs: null, r2: false, ws: false, body }; return; }
+        let headers = {}, pairs = null, many = null;
         let r2 = false, ws = false;
         let at = 0;
         while (at < lines.length) {
@@ -441,15 +446,36 @@ export function blood(module, options = {}) {
           if (end < 0) end = lines.length;
           const i = lines.indexOf(": ", at);
           if (i > at && i < end) {
-            const name = lines.slice(at, i);
-            if (name.length === 18 && name.toLowerCase() === "x-artery-r2-bucket") r2 = true;
-            else if (name.length === 19 && name.toLowerCase() === "x-artery-ws-binding") ws = true;
-            headers.push([name, lines.slice(i + 2, end)]);
+            const name = lines.slice(at, i), value = lines.slice(i + 2, end);
+            if (name.length > 9 && (name.charCodeAt(0) | 32) === 120 && name.slice(0, 9).toLowerCase() === "x-artery-") {
+              const lower = name.toLowerCase();
+              if (lower === "x-artery-r2-bucket") r2 = true;
+              else if (lower === "x-artery-ws-binding") ws = true;
+              (pairs ??= []).push([name, value]);
+            }
+            if (many) many.append(name, value);
+            else if (Object.prototype.hasOwnProperty.call(headers, name) || name === "__proto__") {
+              many = new Headers(headers);
+              many.append(name, value);
+            } else headers[name] = value;
           }
           at = end + 1;
         }
-        const n = bn >>> 0;
-        ctx.out = { status, headers, r2, ws, body: n ? new Uint8Array(buf).slice(bp >>> 0, (bp >>> 0) + n) : null };
+        if (!pairs && !many && lines.length < 512) {
+          if (respondCache.size >= 32) respondCache.clear();
+          respondCache.set(lines, headers);
+        }
+        ctx.out = { status, headers: many ?? headers, pairs, r2, ws, body };
+      },
+      // Whether to run the request now (artery_handle asks once it knows the route): not when
+      // it reads a body the shim hasn't read yet, nor, in a sync run, when the route isn't known
+      // to never wait. Then the module stops and the shim runs it again.
+      artery_go: (info) => {
+        ctx.info = info >>> 0;
+        if ((info & 1) && !ctx.body) return 0;
+        if (!ctx.sync) return 1;
+        const route = info >>> 1;
+        return route === 0 || (seen.get(route) ?? 0) >= SYNC_AFTER ? 1 : 0;
       },
       artery_log: (level, p, n) => { if (!ctx.warming) (level ? console.error : console.log)(text(p, n)); },
       artery_req_header: (h, np, nn) => {
@@ -601,7 +627,7 @@ export function blood(module, options = {}) {
     inst.exports.__wasm_call_ctors?.();
     const ex = inst.exports;
     return {
-      inst, ctx, handle: WebAssembly.promising(ex.artery_handle), sync: ex.artery_handle, route: ex.artery_route ?? null,
+      inst, ctx, handle: WebAssembly.promising(ex.artery_handle), sync: ex.artery_handle,
       object: ex.artery_object ? WebAssembly.promising(ex.artery_object) : null,
     };
   }
@@ -650,81 +676,92 @@ export function blood(module, options = {}) {
     } catch { return ""; }
   }
 
-  // What each route has shown, by the number artery_route gives it: how many JSPI runs it has
+  // What each route has shown, by the number route_info gives it: how many JSPI runs it has
   // made without waiting on the Worker, or NEVER_SYNC once it has waited. A route that has run
   // SYNC_AFTER times without waiting runs without JSPI from then on (saves ~20 µs a request);
   // if it then does wait, the sync run stops at that call and the request runs again under JSPI.
   // Route 0 (no route: a 404 or 405) never waits.
   const seen = new Map();
+  const STOPPED = Symbol("stopped");
 
-  // Runs `request` on `it`. Answers the Response, or RETRY when a sync run needed JSPI after all
-  // (`it` is dropped then: the run was cut short inside the module).
-  async function serve(it, request, env, state, forceJspi) {
+  // One run of `request` on `it`: sync (the plain export) or under JSPI (promising), with the
+  // body when `body` is set. Answers ctx.out, STOPPED when the module stopped at artery_go
+  // (ctx.info says why), RETRY when a sync run reached a binding (`it` is dropped then), or
+  // null when it trapped. A sync run answers synchronously, a JSPI run with a promise.
+  function run(it, request, env, state, jspi) {
     const ex = it.inst.exports;
     const ctx = it.ctx;
-    const method = request.method, url = request.url;
     const handle = nextHandle();
-    // No headers cross here: the module asks for the ones it reads. The body does, when the
-    // route reads it (artery_route says), or always without artery_route.
-    let route = -1, body = true;
-    let p = 0, size = 0, used = 0;
-    if (it.route) {
-      let info;
-      try {
-        [p, size, used] = writeRequest(ex, method, url, NO_HEADERS, EMPTY, handle);
-        info = it.route(p, used) >>> 0;
-      } catch (e) {
-        console.error("artery: request trapped:", e?.message ?? e, trapMessage(it.inst));
-        return new Response("Internal Server Error\n", { status: 500 });
-      }
-      route = info >>> 1;
-      body = (info & 1) === 1;
-      if (body) ex.blood_free(p, size);
+    try {
+      writeRequest(it, request.method, request.url, state.body ?? EMPTY, handle);
+    } catch (e) {
+      console.error("artery: request trapped:", e?.message ?? e, trapMessage(it.inst));
+      return null;
     }
-    if (body) {
-      if (state.body === null) state.body = request.body === null ? EMPTY : new Uint8Array(await request.arrayBuffer());
-      [p, size, used] = writeRequest(ex, method, url, NO_HEADERS, state.body, handle);
-    }
-    const runs = route > 0 ? seen.get(route) ?? 0 : 0;
-    const sync = !forceJspi && route >= 0 && (route === 0 || runs >= SYNC_AFTER);
     ctx.env = env;
     ctx.exec = state.exec ?? null;
     ctx.out = null;
     ctx.pending = null;
     ctx.io = 0;
-    ctx.sync = sync;
+    ctx.sync = !jspi;
+    ctx.body = state.body !== null;
+    ctx.info = -1;
     ctx.req = request;
     ctx.reqId = handle;
-    let ok = false;
-    try {
-      if (sync) it.sync(p, used);
-      else await it.handle(p, used);
-      ex.blood_free(p, size);
-      ok = ctx.out !== null;
-    } catch (e) {
-      ctx.sync = false;
-      ctx.env = null;
-      ctx.req = null;
-      ctx.reqId = 0;
-      // Newer V8s refuse the call themselves (SuspendError) before the import runs.
-      if (sync && (e === NEEDS_JSPI || (WebAssembly.SuspendError && e instanceof WebAssembly.SuspendError))) {
-        seen.set(route, NEVER_SYNC);
-        return RETRY;
-      }
-      console.error("artery: request trapped:", e?.message ?? e, trapMessage(it.inst));
+    if (!jspi) {
+      let r;
+      try { r = it.sync(it.p, it.used); } catch (e) { return failed(it, state, e, jspi); }
+      return done(it, state, r === 1, jspi);
     }
+    return it.handle(it.p, it.used).then((r) => done(it, state, r === 1, jspi), (e) => failed(it, state, e, jspi));
+  }
+
+  // How run() ends: the instance back in the pool (unless it trapped or grew too big), the
+  // route's record updated after a JSPI run.
+  function done(it, state, stopped, jspi) {
+    const ex = it.inst.exports;
+    const ctx = it.ctx;
+    ex.blood_free(it.p, it.size);
+    const out = ctx.out;
     ctx.sync = false;
     ctx.req = null;
     ctx.reqId = 0;
-    if (ok && !sync && route > 0 && runs !== NEVER_SYNC) seen.set(route, ctx.io ? NEVER_SYNC : runs + 1);
-    const out = ctx.out;
     ctx.env = null;
     ctx.out = null;
-    if (ok && reuse && pool.length < POOL_MAX && ex.memory.buffer.byteLength <= MEMORY_MAX) pool.push(it);
-    if (!ok) return new Response("Internal Server Error\n", { status: 500 });
+    state.info = ctx.info;
+    if (stopped || out === null) {
+      if (ctx.info >= 0 && out === null) { if (reuse && pool.length < POOL_MAX) pool.push(it); return STOPPED; }
+      return null;
+    }
+    const route = ctx.info >>> 1;
+    if (jspi && route > 0 && seen.get(route) !== NEVER_SYNC) seen.set(route, ctx.io ? NEVER_SYNC : (seen.get(route) ?? 0) + 1);
+    if (reuse && pool.length < POOL_MAX && ex.memory.buffer.byteLength <= MEMORY_MAX) pool.push(it);
+    return out;
+  }
+
+  function failed(it, state, e, jspi) {
+    const ctx = it.ctx;
+    ctx.sync = false;
+    ctx.env = null;
+    ctx.req = null;
+    ctx.reqId = 0;
+    ctx.out = null;
+    state.info = ctx.info;
+    // Newer V8s refuse the call themselves (SuspendError) before the import runs.
+    if (!jspi && (e === NEEDS_JSPI || (WebAssembly.SuspendError && e instanceof WebAssembly.SuspendError))) {
+      if (ctx.info >= 0) seen.set(ctx.info >>> 1, NEVER_SYNC);
+      return RETRY;
+    }
+    console.error("artery: request trapped:", e?.message ?? e, trapMessage(it.inst));
+    return null;
+  }
+
+  // The Response for what the module answered.
+  function finish(request, out, env, exec) {
+    if (out === null) return new Response("Internal Server Error\n", { status: 500 });
     if (out.r2) return serveR2(request, out, env);
-    if (out.ws) return connect(request, out, env, state.exec);
-    const noBody = method === "HEAD" || out.status === 204 || out.status === 304;
+    if (out.ws) return connect(request, out, env, exec);
+    const noBody = request.method === "HEAD" || out.status === 204 || out.status === 304;
     return new Response(noBody || out.body === null ? null : out.body, { status: out.status, headers: out.headers });
   }
 
@@ -732,7 +769,7 @@ export function blood(module, options = {}) {
   // class's fetch() accepts the socket.
   async function connect(request, out, env, exec) {
     let binding = "", name = "", id = "", tags = "";
-    for (const [k, v] of out.headers) {
+    for (const [k, v] of out.pairs ?? []) {
       const n = k.toLowerCase();
       if (n === "x-artery-ws-binding") binding = v;
       else if (n === "x-artery-ws-name") name = decodeURIComponent(v);
@@ -759,10 +796,25 @@ export function blood(module, options = {}) {
     return stub.fetch(new Request(request.url, { method: request.method, headers }));
   }
 
-  async function fetch(request, env, exec) {
-    const state = { body: null, exec };
-    const res = await serve(pool.pop() ?? instantiate(), request, env, state, false);
-    return res === RETRY ? serve(pool.pop() ?? instantiate(), request, env, state, true) : res;
+  // A request: first a sync run on a pooled instance, which finishes it when the route needs
+  // no body and is known not to wait (no promise made on the way). Otherwise the module stops
+  // as soon as it knows the route, and the request goes on in `slow`.
+  function fetch(request, env, exec) {
+    const state = { body: null, exec, info: -1 };
+    const out = run(pool.pop() ?? instantiate(), request, env, state, false);
+    if (out !== STOPPED && out !== RETRY) return finish(request, out, env, exec);
+    return slow(request, env, state);
+  }
+
+  async function slow(request, env, state) {
+    const info = state.info;
+    if (info >= 0 && (info & 1)) state.body = request.body === null ? EMPTY : new Uint8Array(await request.arrayBuffer());
+    const route = info >>> 1;
+    const known = info >= 0 && (route === 0 || (seen.get(route) ?? 0) >= SYNC_AFTER);
+    let out = known ? run(pool.pop() ?? instantiate(), request, env, state, false) : RETRY;
+    if (out === RETRY) out = await run(pool.pop() ?? instantiate(), request, env, state, true);
+    if (out === STOPPED) out = null;
+    return finish(request, out, env, state.exec);
   }
 
   // A warm-up at load time, in the isolate's startup rather than in its first request: make the
@@ -773,29 +825,19 @@ export function blood(module, options = {}) {
   function warmUp(times) {
     if (!(times > 0)) return;
     const it = instantiate();
-    const ex = it.inst.exports;
     it.ctx.warming = true;
-    it.ctx.sync = true;
-    it.ctx.req = { headers: new Headers(WARM_HEADERS) };
+    const req = { method: "GET", url: "https://artery.invalid/.artery/warm-up", headers: new Headers(WARM_HEADERS) };
     try {
       for (let i = 0; i < times; i++) {
-        it.ctx.reqId = nextHandle();
-        const [p, size, used] = writeRequest(ex, "GET", "https://artery.invalid/.artery/warm-up", NO_HEADERS, EMPTY, it.ctx.reqId);
-        if (it.route) it.route(p, used);
-        it.sync(p, used);
-        ex.blood_free(p, size);
-        const out = it.ctx.out;
-        it.ctx.out = null;
-        it.ctx.pending = null;
-        if (!out) return;
+        // run() pools the instance when it finishes; take it back for the next round.
+        const out = run(it, req, null, { body: null, exec: null, info: -1 }, false);
+        if (pool[pool.length - 1] === it) pool.pop();
+        if (!out || out === STOPPED || out === RETRY) return;
         new Response(out.body, { status: out.status, headers: out.headers });
       }
       it.ctx.warming = false;
-      it.ctx.sync = false;
-      it.ctx.req = null;
-      it.ctx.reqId = 0;
       pool.push(it);
-    } catch {}
+    } catch {} finally { it.ctx.warming = false; }
   }
   // A call to a Durable Object, inside it: runs the module's artery_object on a pooled
   // instance, always under JSPI (its storage is synchronous, but alarms and calls out wait).

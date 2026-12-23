@@ -22,6 +22,9 @@ pub extern service artery.host.Sys {
     fn r2_delete(binding: [u8], key: [u8]) -> i32 = "artery_r2_delete";
     fn r2_list(binding: [u8], prefix: [u8], cursor: [u8], delimiter: [u8], limit: u32) -> i32 = "artery_r2_list";
     fn respond(status: u32, headers: [u8], body: [u8]) = "artery_respond";
+    /// Whether to run the request now: `info` is the route's number shifted left one, plus 1
+    /// when it reads the body (`route_info`). 0 means stop; the shim runs it again.
+    fn go(info: u32) -> u32 = "artery_go";
     fn log(level: u32, line: [u8]) = "artery_log";
     /// The Worker's own request, which stays in JavaScript: header `name` of request `handle`
     /// (-1 when it has none, or `handle` isn't the request being served), and every header as
@@ -351,6 +354,11 @@ pub bundle artery.host.Worker = { artery.host.Sys, artery.RequestData.Live, arte
 /// and the handle `req.header` looks headers up by.
 pub fn artery.host.request(bytes: [u8]) -> artery.Request {
     artery.decode_request(bytes) ?? artery.Request { method: "GET", url: "http://invalid/" }
+}
+
+/// Whether the shim wants the request run now (see `Sys.go`).
+pub fn artery.host.go(info: u64) -> bool needs { artery.host.Sys } {
+    artery.host.Sys.go(info.to_u32()) == 1
 }
 
 /// Hands `res` to the shim, which turns it into the Worker's `Response`.

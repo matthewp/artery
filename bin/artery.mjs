@@ -285,7 +285,7 @@ Package {
         Dep { name: "${c.package}" }
     ]
     ffi: Ffi {
-        symbols: ["artery_handle", "artery_route", "artery_object"]
+        symbols: ["artery_handle", "artery_object"]
         common: Link { ld_flags: ["--allow-undefined"] }
     }
 }
@@ -296,17 +296,17 @@ namespace ${c.package}.worker
 
 @export("artery_handle")
 pub fn artery_handle(req: [u8]) -> u32 {
+    let r: artery.Request = artery.host.request(req)
+    let ran: bool = false
     provide { artery.host.Worker, ${live}${stubs}${c.layer} } {
-        artery.host.respond(${c.app}.handle(artery.host.request(req)))
+        // Which route, and whether it reads the body: the shim says whether to go on now, or
+        // to stop here and run it again (with the body, or under JSPI).
+        if artery.host.go(${c.app}.route_info(r)) {
+            artery.host.respond(${c.app}.handle(r))
+            ran = true
+        }
     }
-    0
-}
-
-/// Which route a request would take, and whether it reads the body, before the shim reads
-/// the body (${c.app}.route_info). Pure: no host calls.
-@export("artery_route")
-pub fn artery_route(req: [u8]) -> u32 {
-    ${c.app}.route_info(artery.host.request(req)).to_u32()
+    if ran { 0 } else { 1 }
 }
 
 /// A call to one of the app's Durable Objects, inside it: the class's dispatch, with its own

@@ -246,6 +246,10 @@ pub fn artery.Request.route(r: artery.Request, method: str, pattern: str) -> Opt
 
 /// `path`'s parameters when it matches `pattern`.
 pub fn artery.match_path(pattern: str, path: str) -> Option<artery.Params> {
+    // No parameters: the whole path or nothing, without splitting either.
+    if !pattern.contains("{") && !pattern.contains("*") {
+        return if pattern == path { .Some(artery.Params { items: [] }) } else { .None }
+    }
     let pat: Vec<str> = pattern.split("/")
     let got: Vec<str> = path.split("/")
     let items: Vec<(str, str)> = []
