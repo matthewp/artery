@@ -1,0 +1,550 @@
+[
+  {
+    "route": "hello",
+    "kind": "http",
+    "app": "artery",
+    "worker": "blog-bench-artery",
+    "since": "2026-12-23T22:43:54Z",
+    "until": "2026-12-23T22:44:26Z",
+    "sent": 1200,
+    "rows": [
+      {
+        "dimensions": {
+          "eventType": "fetch",
+          "status": "success"
+        },
+        "quantiles": {
+          "cpuTimeP50": 175,
+          "cpuTimeP90": 246,
+          "cpuTimeP99": 458,
+          "cpuTimeP999": 731,
+          "gcTimeUsP50": 0,
+          "gcTimeUsP99": 0,
+          "memoryUsageBytesP50": 3369308,
+          "memoryUsageBytesP99": 5115443,
+          "startupCpuTimeUsP50": 0,
+          "startupCpuTimeUsP99": 0,
+          "wallTimeP50": 344,
+          "wallTimeP90": 497,
+          "wallTimeP99": 809,
+          "wallTimeP999": 1586,
+          "wasmMemoryBytesP50": 1179648,
+          "wasmMemoryBytesP99": 2490368
+        },
+        "sum": {
+          "errors": 0,
+          "requests": 1201,
+          "subrequests": 0
+        }
+      }
+    ]
+  },
+  {
+    "route": "hello",
+    "kind": "http",
+    "app": "ts",
+    "worker": "blog-bench-ts",
+    "since": "2026-12-23T22:43:54Z",
+    "until": "2026-12-23T22:44:26Z",
+    "sent": 1200,
+    "rows": [
+      {
+        "dimensions": {
+          "eventType": "fetch",
+          "status": "success"
+        },
+        "quantiles": {
+          "cpuTimeP50": 123,
+          "cpuTimeP90": 160,
+          "cpuTimeP99": 340,
+          "cpuTimeP999": 620,
+          "gcTimeUsP50": 0,
+          "gcTimeUsP99": 0,
+          "memoryUsageBytesP50": 5611450,
+          "memoryUsageBytesP99": 8857561,
+          "startupCpuTimeUsP50": 0,
+          "startupCpuTimeUsP99": 0,
+          "wallTimeP50": 287,
+          "wallTimeP90": 403,
+          "wallTimeP99": 589,
+          "wallTimeP999": 1233,
+          "wasmMemoryBytesP50": 0,
+          "wasmMemoryBytesP99": 0
+        },
+        "sum": {
+          "errors": 0,
+          "requests": 1200,
+          "subrequests": 0
+        }
+      }
+    ]
+  },
+  {
+    "route": "index",
+    "kind": "http",
+    "app": "artery",
+    "worker": "blog-bench-artery",
+    "since": "2026-12-23T22:44:35Z",
+    "until": "2026-12-23T22:45:38Z",
+    "sent": 1200,
+    "rows": [
+      {
+        "dimensions": {
+          "eventType": "fetch",
+          "status": "success"
+        },
+        "quantiles": {
+          "cpuTimeP50": 817,
+          "cpuTimeP90": 1266,
+          "cpuTimeP99": 2639,
+          "cpuTimeP999": 10584,
+          "gcTimeUsP50": 0,
+          "gcTimeUsP99": 833,
+          "memoryUsageBytesP50": 4501032,
+          "memoryUsageBytesP99": 5638712,
+          "startupCpuTimeUsP50": 0,
+          "startupCpuTimeUsP99": 0,
+          "wallTimeP50": 47313,
+          "wallTimeP90": 54674,
+          "wallTimeP99": 88998,
+          "wallTimeP999": 141874,
+          "wasmMemoryBytesP50": 1179648,
+          "wasmMemoryBytesP99": 1310720
+        },
+        "sum": {
+          "errors": 0,
+          "requests": 1205,
+          "subrequests": 0
+        }
+      }
+    ]
+  },
+  {
+    "route": "index",
+    "kind": "http",
+    "app": "ts",
+    "worker": "blog-bench-ts",
+    "since": "2026-12-23T22:44:35Z",
+    "until": "2026-12-23T22:45:38Z",
+    "sent": 1200,
+    "rows": [
+      {
+        "dimensions": {
+          "eventType": "fetch",
+          "status": "success"
+        },
+        "quantiles": {
+          "cpuTimeP50": 663,
+          "cpuTimeP90": 1038,
+          "cpuTimeP99": 2482,
+          "cpuTimeP999": 7013,
+          "gcTimeUsP50": 0,
+          "gcTimeUsP99": 591,
+          "memoryUsageBytesP50": 5129528,
+          "memoryUsageBytesP99": 7088152,
+          "startupCpuTimeUsP50": 0,
+          "startupCpuTimeUsP99": 0,
+          "wallTimeP50": 49360,
+          "wallTimeP90": 52839,
+          "wallTimeP99": 74277,
+          "wallTimeP999": 121646,
+          "wasmMemoryBytesP50": 0,
+          "wasmMemoryBytesP99": 0
+        },
+        "sum": {
+          "errors": 0,
+          "requests": 1244,
+          "subrequests": 0
+        }
+      }
+    ]
+  },
+  {
+    "route": "post",
+    "kind": "http",
+    "app": "artery",
+    "worker": "blog-bench-artery",
+    "since": "2026-12-23T22:45:48Z",
+    "until": "2026-12-23T22:46:59Z",
+    "sent": 1200,
+    "rows": [
+      {
+        "dimensions": {
+          "eventType": "fetch",
+          "status": "success"
+        },
+        "quantiles": {
+          "cpuTimeP50": 1033,
+          "cpuTimeP90": 1547,
+          "cpuTimeP99": 2877,
+          "cpuTimeP999": 3750,
+          "gcTimeUsP50": 0,
+          "gcTimeUsP99": 1149,
+          "memoryUsageBytesP50": 9247620,
+          "memoryUsageBytesP99": 12895461,
+          "startupCpuTimeUsP50": 0,
+          "startupCpuTimeUsP99": 0,
+          "wallTimeP50": 47819,
+          "wallTimeP90": 53586,
+          "wallTimeP99": 84091,
+          "wallTimeP999": 149048,
+          "wasmMemoryBytesP50": 2621440,
+          "wasmMemoryBytesP99": 2621440
+        },
+        "sum": {
+          "errors": 0,
+          "requests": 1200,
+          "subrequests": 0
+        }
+      }
+    ]
+  },
+  {
+    "route": "post",
+    "kind": "http",
+    "app": "ts",
+    "worker": "blog-bench-ts",
+    "since": "2026-12-23T22:45:48Z",
+    "until": "2026-12-23T22:46:59Z",
+    "sent": 1200,
+    "rows": [
+      {
+        "dimensions": {
+          "eventType": "fetch",
+          "status": "success"
+        },
+        "quantiles": {
+          "cpuTimeP50": 2650,
+          "cpuTimeP90": 4193,
+          "cpuTimeP99": 11384,
+          "cpuTimeP999": 24324,
+          "gcTimeUsP50": 0,
+          "gcTimeUsP99": 842,
+          "memoryUsageBytesP50": 13992927,
+          "memoryUsageBytesP99": 23122632,
+          "startupCpuTimeUsP50": 0,
+          "startupCpuTimeUsP99": 0,
+          "wallTimeP50": 53673,
+          "wallTimeP90": 58049,
+          "wallTimeP99": 89790,
+          "wallTimeP999": 160793,
+          "wasmMemoryBytesP50": 0,
+          "wasmMemoryBytesP99": 0
+        },
+        "sum": {
+          "errors": 0,
+          "requests": 1208,
+          "subrequests": 0
+        }
+      }
+    ]
+  },
+  {
+    "route": "create",
+    "kind": "http",
+    "app": "artery",
+    "worker": "blog-bench-artery",
+    "since": "2026-12-23T22:47:08Z",
+    "until": "2026-12-23T22:48:17Z",
+    "sent": 1200,
+    "rows": [
+      {
+        "dimensions": {
+          "eventType": "fetch",
+          "status": "success"
+        },
+        "quantiles": {
+          "cpuTimeP50": 719,
+          "cpuTimeP90": 967,
+          "cpuTimeP99": 2641,
+          "cpuTimeP999": 5136,
+          "gcTimeUsP50": 0,
+          "gcTimeUsP99": 0,
+          "memoryUsageBytesP50": 6639674,
+          "memoryUsageBytesP99": 8157113,
+          "startupCpuTimeUsP50": 0,
+          "startupCpuTimeUsP99": 0,
+          "wallTimeP50": 47090,
+          "wallTimeP90": 53631,
+          "wallTimeP99": 73875,
+          "wallTimeP999": 108897,
+          "wasmMemoryBytesP50": 2621440,
+          "wasmMemoryBytesP99": 2621440
+        },
+        "sum": {
+          "errors": 0,
+          "requests": 1228,
+          "subrequests": 0
+        }
+      }
+    ]
+  },
+  {
+    "route": "create",
+    "kind": "http",
+    "app": "ts",
+    "worker": "blog-bench-ts",
+    "since": "2026-12-23T22:47:08Z",
+    "until": "2026-12-23T22:48:17Z",
+    "sent": 1200,
+    "rows": [
+      {
+        "dimensions": {
+          "eventType": "fetch",
+          "status": "success"
+        },
+        "quantiles": {
+          "cpuTimeP50": 630,
+          "cpuTimeP90": 827,
+          "cpuTimeP99": 2341,
+          "cpuTimeP999": 4202,
+          "gcTimeUsP50": 0,
+          "gcTimeUsP99": 1031,
+          "memoryUsageBytesP50": 3943773,
+          "memoryUsageBytesP99": 14700858,
+          "startupCpuTimeUsP50": 0,
+          "startupCpuTimeUsP99": 0,
+          "wallTimeP50": 63926,
+          "wallTimeP90": 67594,
+          "wallTimeP99": 95539,
+          "wallTimeP999": 193589,
+          "wasmMemoryBytesP50": 0,
+          "wasmMemoryBytesP99": 0
+        },
+        "sum": {
+          "errors": 0,
+          "requests": 1190,
+          "subrequests": 0
+        }
+      }
+    ]
+  },
+  {
+    "route": "comments",
+    "kind": "object",
+    "app": "artery",
+    "worker": "blog-bench-artery",
+    "since": "2026-12-23T22:49:08Z",
+    "until": "2026-12-23T22:53:32Z",
+    "sent": 1200,
+    "source": "workers-logs",
+    "n": 1200,
+    "errors": 0,
+    "cpuMs": {
+      "p50": 3,
+      "p90": 4,
+      "p99": 11,
+      "p999": 43,
+      "mean": 3.2358333333333333,
+      "histogram": {
+        "1": 4,
+        "2": 405,
+        "3": 514,
+        "4": 169,
+        "5": 38,
+        "6": 29,
+        "7": 12,
+        "8": 8,
+        "9": 6,
+        "10": 3,
+        "11": 3,
+        "14": 1,
+        "16": 1,
+        "17": 2,
+        "21": 1,
+        "24": 1,
+        "25": 1,
+        "43": 1,
+        "45": 1
+      }
+    },
+    "wallMs": {
+      "p50": 23,
+      "p90": 28,
+      "p99": 40,
+      "p999": 71,
+      "mean": 24.4875,
+      "histogram": {
+        "20": 5,
+        "21": 111,
+        "22": 262,
+        "23": 227,
+        "24": 190,
+        "25": 145,
+        "26": 66,
+        "27": 54,
+        "28": 28,
+        "29": 23,
+        "30": 17,
+        "31": 12,
+        "32": 15,
+        "33": 6,
+        "34": 6,
+        "35": 3,
+        "36": 2,
+        "37": 4,
+        "38": 9,
+        "39": 2,
+        "40": 3,
+        "41": 2,
+        "44": 3,
+        "53": 1,
+        "58": 1,
+        "63": 1,
+        "71": 2
+      }
+    }
+  },
+  {
+    "route": "comments",
+    "kind": "object",
+    "app": "ts",
+    "worker": "blog-bench-ts",
+    "since": "2026-12-23T22:49:08Z",
+    "until": "2026-12-23T22:53:32Z",
+    "sent": 1200,
+    "source": "workers-logs",
+    "n": 1200,
+    "errors": 0,
+    "cpuMs": {
+      "p50": 1,
+      "p90": 2,
+      "p99": 5,
+      "p999": 32,
+      "mean": 1.5358333333333334,
+      "histogram": {
+        "1": 816,
+        "2": 317,
+        "3": 35,
+        "4": 18,
+        "5": 4,
+        "6": 3,
+        "7": 2,
+        "17": 1,
+        "18": 2,
+        "32": 1,
+        "79": 1
+      }
+    },
+    "wallMs": {
+      "p50": 22,
+      "p90": 24,
+      "p99": 30,
+      "p999": 56,
+      "mean": 22.5175,
+      "histogram": {
+        "20": 1,
+        "21": 310,
+        "22": 534,
+        "23": 176,
+        "24": 75,
+        "25": 34,
+        "26": 31,
+        "27": 14,
+        "28": 11,
+        "29": 2,
+        "30": 4,
+        "31": 1,
+        "33": 1,
+        "36": 1,
+        "39": 2,
+        "40": 1,
+        "56": 1,
+        "101": 1
+      }
+    }
+  },
+  {
+    "route": "comments-1",
+    "kind": "object",
+    "app": "artery",
+    "worker": "blog-bench-artery",
+    "since": "2026-12-23T22:53:58Z",
+    "until": "2026-12-23T22:56:42Z",
+    "sent": 1200,
+    "source": "workers-logs",
+    "n": 1200,
+    "errors": 0,
+    "cpuMs": {
+      "p50": 0,
+      "p90": 0,
+      "p99": 2,
+      "p999": 5,
+      "mean": 0.11583333333333333,
+      "histogram": {
+        "0": 1093,
+        "1": 92,
+        "2": 5,
+        "3": 7,
+        "4": 1,
+        "5": 1,
+        "7": 1
+      }
+    },
+    "wallMs": {
+      "p50": 18,
+      "p90": 20,
+      "p99": 25,
+      "p999": 30,
+      "mean": 18.54083333333333,
+      "histogram": {
+        "17": 174,
+        "18": 584,
+        "19": 276,
+        "20": 87,
+        "21": 37,
+        "22": 12,
+        "23": 9,
+        "24": 8,
+        "25": 3,
+        "26": 2,
+        "27": 3,
+        "28": 2,
+        "30": 2,
+        "31": 1
+      }
+    }
+  },
+  {
+    "route": "comments-1",
+    "kind": "object",
+    "app": "ts",
+    "worker": "blog-bench-ts",
+    "since": "2026-12-23T22:53:58Z",
+    "until": "2026-12-23T22:56:42Z",
+    "sent": 1200,
+    "source": "workers-logs",
+    "n": 1200,
+    "errors": 0,
+    "cpuMs": {
+      "p50": 0,
+      "p90": 0,
+      "p99": 0,
+      "p999": 2,
+      "mean": 0.004166666666666667,
+      "histogram": {
+        "0": 1197,
+        "1": 1,
+        "2": 2
+      }
+    },
+    "wallMs": {
+      "p50": 15,
+      "p90": 16,
+      "p99": 18,
+      "p999": 24,
+      "mean": 15.2725,
+      "histogram": {
+        "15": 969,
+        "16": 189,
+        "17": 27,
+        "18": 5,
+        "19": 4,
+        "22": 3,
+        "23": 1,
+        "24": 1,
+        "30": 1
+      }
+    }
+  }
+]

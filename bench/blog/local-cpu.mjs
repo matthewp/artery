@@ -107,7 +107,9 @@ for (const route of ROUTES) {
 	for (let i = 0; i < N; i++) await run(i);
 	const c = process.cpuUsage(c0);
 	results[route] = { cpuUsPerRequest: Number(((c.user + c.system) / N).toFixed(1)), wallUsPerRequest: Number(((performance.now() - t0) * 1000 / N).toFixed(1)) };
-	console.log(`${route.padEnd(8)} ${results[route].cpuUsPerRequest.toFixed(1).padStart(7)} µs CPU/request  (${results[route].wallUsPerRequest} µs wall)`);
+	const pool = handle.stats();
+	results[route].pool = pool;
+	console.log(`${route.padEnd(8)} ${results[route].cpuUsPerRequest.toFixed(1).padStart(7)} µs CPU/request  (${results[route].wallUsPerRequest} µs wall; pool ${pool.pooled}, memory ${pool.memory.map((m) => `${(m / 2 ** 20).toFixed(1)} MB`).join(" ")})`);
 }
 if (session) {
 	const { profile } = await session.post("Profiler.stop");

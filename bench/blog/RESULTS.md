@@ -1,10 +1,168 @@
 # Blog benchmark results: Artery vs TypeScript
 
-Measured on Cloudflare Workers on 2026-12-23. The same blog twice: in Artery (Blood compiled to
-WebAssembly) and as an ordinary TypeScript Worker (Hono, `marked`, zod). [README.md](README.md)
-says how to run it again; the raw data is in [results/2026-12-23/](results/2026-12-23/).
+Measured on Cloudflare Workers, twice on 2026-12-23: first with Artery as it was at commit
+3a433f2 (artery-workers 0.1.0 plus later commits), then again after a round of performance
+work on the gaps the first run found (commits 671fb2e to 5ae8d5d). The same blog both times,
+in Artery (Blood compiled to WebAssembly) and as an ordinary TypeScript Worker (Hono, `marked`,
+zod), unchanged between the runs. Both runs used the same method, and both apps were deployed
+afresh for each, so the TypeScript numbers show how much the platform itself moved between the
+two windows. [README.md](README.md) says how to run it again. Raw data:
+[results/2026-12-23/](results/2026-12-23/) (first run) and
+[results/2026-12-23-after/](results/2026-12-23-after/) (second run).
 
 ## Summary
+
+CPU time per request, median, as Cloudflare reports it:
+
+| Route | Artery, first run | Artery, second run | TypeScript, first run | TypeScript, second run | Artery ÷ TS, second run |
+|---|--:|--:|--:|--:|--:|
+| `GET /hello` (fixed cost) | 0.25 ms | **0.175 ms** | 0.14 ms | 0.123 ms | 1.42× (was 1.82×) |
+| `GET /` (50 posts from D1, list page) | 1.05 ms | **0.82 ms** | 0.70 ms | 0.66 ms | 1.23× (was 1.50×) |
+| `GET /post/:slug` (~20 KB of Markdown) | 1.15 ms | **1.03 ms** | 3.06 ms | 2.65 ms | 0.39× (was 0.38×) |
+| `POST /api/posts` (JSON, validation, D1 insert) | 0.78 ms | **0.72 ms** | 0.65 ms | 0.63 ms | 1.14× (was 1.20×) |
+| Comment to 100 WebSockets (in the Durable Object, mean) | 2.42 ms | **3.24 ms** | 1.38 ms | 1.54 ms | 2.11× (was 1.75×) |
+
+| | Artery, first run | Artery, second run | TypeScript (both runs) |
+|---|--:|--:|--:|
+| Upload, gzipped (`sizes.mjs`) | 260,705 B | 252,858 B | 131,817 B |
+| Startup CPU of a fresh isolate (median of 10) | 16.0 ms | 17.8 ms | 42.6 ms, then 46.7 ms |
+
+- **The fixed cost per request roughly halved.** Artery's extra CPU over TypeScript on
+  `/hello` went from 0.11 ms to 0.05 ms at the median. TypeScript itself was 12% cheaper in
+  this window, so not all of Artery's 30% drop is Artery's; measured against TypeScript in the
+  same window, the gap is less than half what it was.
+- **The D1 list page closed most of its gap.** `GET /` went from 0.35 ms over TypeScript to
+  0.15 ms. The insert route moved less, 0.13 ms over to 0.09.
+- **Markdown stayed where it was.** `/post/:slug` is still well under half TypeScript's CPU
+  (0.39×), with a p99 of 2.9 ms against 11.4.
+- **The Durable Object fan-out got worse on Cloudflare, and the cause isn't known.** A comment
+  sent to 100 sockets cost 3.24 ms of CPU on average, against 2.42 in the first run (TypeScript:
+  1.54 against 1.38). With one socket, the mean went from 0.04 to 0.12 ms. Every local
+  measurement says the opposite (see "The fan-out" below), and this run was the only one
+  approved, so it hasn't been run again. It needs another look.
+- **Bundles are 3% smaller gzipped**, not more: the Markdown library is most of the module, and
+  `wasm-opt` takes only 5% off it. Startup didn't change beyond noise.
+- **Parity held:** both deployments answered all 60 checks with the same bytes
+  ([parity.txt](results/2026-12-23-after/parity.txt)). No request failed in either run.
+
+## What changed in Artery between the runs
+
+The first run's "What Artery could improve" list (below), point by point:
+
+- **Broadcast in one call.** `room.broadcast(text)` is now one import that loops over
+  `ctx.getWebSockets()` in JavaScript, where it used to list the sockets (deserializing each
+  one's attachment) and then make a separate call per socket. New variants:
+  `room.broadcast_except(socket, text)` and `room.broadcast_tagged(tag, text)`, for sockets a
+  route accepted with `artery.websocket_tagged(room, tags)`.
+- **Setting up an object once.** An optional `init(obj)` operation runs once each time an object
+  starts, inside `blockConcurrencyWhile`. The bench app's `CREATE TABLE IF NOT EXISTS` moved
+  there from every message.
+- **Leaner D1 results.** `rows(sql, params) -> artery.Rows` sends the column names once and
+  every cell's text in one `encodeInto`, and reads cells in place; `@derive(artery.FromRow)`
+  maps rows onto the app's structs. The bench app's index, post and comment history use it.
+  Encoding the index page's 50 rows went from 62 to 26 µs locally.
+- **Less per-request overhead.** A route that doesn't wait is decoded once and run in a single
+  call into the module (the route probe and the run used to be two calls with two decodes),
+  and the shim's `fetch` returns the `Response` without a promise. Response headers are built
+  as a plain object rather than pairs: in `workerd`, each header pair cost ~3 µs more. Literal
+  routes match without splitting the path, and template escaping goes through a lookup table.
+- **Size.** Release builds run `wasm-opt -O2` when it's installed and minify the shim:
+  the module went from 733 KB (as Blood built it, with the new code) to 690 KB, and the shim
+  from 39 KB to 24 KB (8 KB gzipped).
+
+## Second run in detail
+
+Same method as the first run (below): 1,200 requests per app per route, interleaved, 10
+warm-up requests each first; 1,200 comments to 100 sockets, then 1,200 to one. Windows
+22:43 to 22:57 UTC. Every table is in [tables.md](results/2026-12-23-after/tables.md).
+
+| Route | App | p50 | p90 | p99 | p99.9 |
+|---|---|--:|--:|--:|--:|
+| `GET /hello` | Artery | 0.17 ms | 0.25 ms | 0.46 ms | 0.73 ms |
+| `GET /hello` | TypeScript | 0.12 ms | 0.16 ms | 0.34 ms | 0.62 ms |
+| `GET /` | Artery | 0.82 ms | 1.27 ms | 2.64 ms | 10.58 ms |
+| `GET /` | TypeScript | 0.66 ms | 1.04 ms | 2.48 ms | 7.01 ms |
+| `GET /post/:slug` | Artery | 1.03 ms | 1.55 ms | 2.88 ms | 3.75 ms |
+| `GET /post/:slug` | TypeScript | 2.65 ms | 4.19 ms | 11.38 ms | 24.32 ms |
+| `POST /api/posts` | Artery | 0.72 ms | 0.97 ms | 2.64 ms | 5.14 ms |
+| `POST /api/posts` | TypeScript | 0.63 ms | 0.83 ms | 2.34 ms | 4.20 ms |
+
+Tails improved most where the first run was worst: `/hello`'s p99.9 went from 7.87 ms to
+0.73 (TypeScript: 2.54 to 0.62), and `/post`'s p99 from 3.47 to 2.88. `GET /`'s p99.9 is
+higher (10.6 ms against 5.9), from a handful of requests.
+
+Comments (Workers Logs, CPU in whole milliseconds per message):
+
+| | Messages | mean | p50 | p90 | p99 | p99.9 |
+|---|--:|--:|--:|--:|--:|--:|
+| Artery, 100 sockets | 1,200 | 3.24 ms | 3 ms | 4 ms | 11 ms | 43 ms |
+| TypeScript, 100 sockets | 1,200 | 1.54 ms | 1 ms | 2 ms | 5 ms | 32 ms |
+| Artery, 1 socket | 1,200 | 0.12 ms | 0 ms | 0 ms | 2 ms | 5 ms |
+| TypeScript, 1 socket | 1,200 | 0.004 ms | 0 ms | 0 ms | 0 ms | 2 ms |
+
+Cold start (medians of the 10 probes, ranges in [coldstart.json](results/2026-12-23-after/coldstart.json)):
+
+| | Artery, first → second run | TypeScript, first → second run |
+|---|--:|--:|
+| Startup time `cf deploy` reports | 15 → 14 ms | 41.5 → 37 ms |
+| Startup CPU, per analytics | 16.0 → 17.8 ms | 42.6 → 46.7 ms |
+| First `/hello`: request CPU | 1.12 → 0.93 ms | 2.25 → 2.24 ms |
+| First `/post/:slug`: request CPU | 12.6 → 14.3 ms | 34.0 → 33.5 ms |
+
+TypeScript's round 1 probe is left out of its medians: analytics show its version serving two
+requests and no startup, so it wasn't a fresh isolate.
+
+Size (`sizes.mjs`, [sizes.json](results/2026-12-23-after/sizes.json)):
+
+| | First run (raw / gzip -9) | Second run (raw / gzip -9) |
+|---|--:|--:|
+| Artery `app.wasm` | 727,545 / 249,362 B | 690,274 / 244,134 B |
+| Artery `shim.mjs` + `worker.js` | 39,787 / 11,343 B | 24,340 / 8,724 B |
+| **Artery total** | **767,332 / 260,705 B** | **714,614 / 252,858 B** |
+| TypeScript bundle | 568,957 / 131,817 B | the same |
+
+Memory per request (p50): Artery's `/hello` isolate used 3.4 MB (was 4.4) with 1.2 MB of wasm
+memory (was 2.4); `/post` used 9.2 MB (was 6.2) with 2.6 MB of wasm memory (was 1.4), against
+TypeScript's 14.0 MB.
+
+### Where `/hello`'s remaining overhead goes
+
+Profiled locally (`workerd` with 18 realistic request headers, V8's sampling profiler) after
+the changes, a `/hello` costs about 190 µs of process CPU for Artery against 170 for
+TypeScript. The isolate's share of Artery's request splits roughly into: building the
+`Response` and V8's native glue (URL, method and header getters), which TypeScript pays as
+well; about a fifth in the shim's JavaScript (writing method, URL and request handle into the
+module's memory, reading back status, headers and body, building the response object); and
+about an eighth in the module itself (decoding the request, matching the route, running the
+handler, encoding the response). The one JS-to-wasm call and the copies in and out are what
+Hono doesn't do; Hono's routing and context objects are what Artery doesn't. Routes that wait on
+a binding also run under JSPI, ~20 µs a request on `workerd`.
+
+### The fan-out
+
+What the second run shows can't be squared with anything measured locally, so here is all of
+it:
+
+- **In-process** (`local-cpu.mjs`: the shim and module in Node, 100 stand-in sockets, real
+  SQLite), a comment's own JavaScript and wasm work went from ~430 µs to ~92 µs, and the
+  instance's memory stayed at 1.1 MB over 20,000 comments (no leak, so no instances dropped
+  and rebuilt).
+- **Under `workerd`** (`cf dev`, and a raw `workerd` with on-disk object storage, 400 comments
+  to 100 sockets), whole-process CPU per comment was the same for the old build, the new build
+  and TypeScript, about 7.6 to 8.2 ms under `cf dev`, and the isolate thread's busy time was
+  9.9, 9.9 and 9.8 ms. Sending 100 WebSocket frames is the runtime's work and dominates, so a
+  difference the size Cloudflare reports should still have shown.
+- **On Cloudflare** the per-message cost rose with one socket too (0.04 → 0.12 ms mean), where
+  the new code does strictly less: no `CREATE TABLE` per message, one broadcast call. Each
+  Durable Object runs on one machine, so a slower host would move every message of a window;
+  TypeScript's object also cost 11% more than in the first run. That is a guess, not a finding.
+
+Telling a host effect from a code effect needs another run, ideally with the old and new
+builds side by side in the same window. Until then, treat the fan-out number as unresolved.
+
+# First run (Artery at 3a433f2)
+
+## Summary (first run)
 
 CPU time per request, median, as Cloudflare reports it:
 

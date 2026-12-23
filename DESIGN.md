@@ -765,6 +765,19 @@ JavaScript Request and Blood asks for a header when it reads one.
 Right after a deploy, about half the requests got Cloudflare's `error code: 1042`/`1104` for
 roughly 30 seconds, then none; benchmarks should wait a minute after deploying.
 
+### The blog benchmark's gaps (2026-12-23)
+
+`bench/blog` (a blog with D1 posts and Durable Object comment threads, Artery against Hono,
+`marked` and zod) found five gaps; the fixes are one-call broadcast, `init`, `artery.Rows` with
+`FromRow`, the single-call request path with object-built response headers, and `wasm-opt` plus
+a minified shim. Rerun on Cloudflare (bench/blog/RESULTS.md), CPU p50, Artery first → second
+run (TypeScript in the same windows): `/hello` 0.25 → 0.175 ms (0.14 → 0.123), the 50-row D1
+page 1.05 → 0.82 (0.70 → 0.66), 20 KB of Markdown 1.15 → 1.03 (3.06 → 2.65), the JSON insert
+0.78 → 0.72 (0.65 → 0.63); upload 261 → 253 KB gzipped. The Durable Object fan-out to 100
+sockets went the wrong way, 2.42 → 3.24 ms mean (1.38 → 1.54), although locally the object's own
+work fell from ~430 to ~92 µs a message and `workerd` showed no difference: unresolved, see
+RESULTS.md.
+
 ## Open problems
 
 1. **CPU overhead vs JS** (above): now ~0.1 ms at the median for pure routes and ~0.2 ms for

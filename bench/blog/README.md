@@ -107,6 +107,11 @@ token (run any `cf` command first to refresh it). It writes `cpu.json`.
 30 seconds, sends one request to each, and later (`--read`) finds that request in analytics
 by its version: startup CPU, request CPU, wall time. It writes `coldstart.json`.
 
+`local-cpu.mjs` (after `npx artery build` in `artery/`) runs the Artery build's shim and module in
+Node, with D1 on `node:sqlite` and a stand-in comment thread of 100 sockets, and prints CPU per
+request for each route and the instance pool's memory (`--prof` writes a CPU profile). It's a
+quick check on a change to Artery, not a substitute for Cloudflare's numbers.
+
 `local-fanout.mjs` (with `./local.sh` running) measures the whole local `workerd` process's
 CPU per comment with 1 and with 100 sockets, a check on what Cloudflare's numbers leave out.
 
