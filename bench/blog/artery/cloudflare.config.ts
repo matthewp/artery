@@ -5,12 +5,12 @@ import { bindings, defineConfig, exports } from "cf/config";
 // (cf d1 databases create blog-bench-artery); under cf dev it's simulated.
 export default defineConfig({
 	worker: {
-		name: "blog-bench-artery",
+		name: process.env.BLOG_NAME ?? "blog-bench-artery",
 		compatibilityDate: "2026-12-22",
 		entrypoint: "./build/worker.js",
 		observability: { enabled: true },
 		env: {
-			DB: bindings.d1({ name: "blog-bench-artery", id: process.env.BLOG_D1_ID ?? "00000000-0000-4000-8000-000000000000" }),
+			DB: bindings.d1({ name: process.env.BLOG_D1_NAME ?? "blog-bench-artery", id: process.env.BLOG_D1_ID ?? "00000000-0000-4000-8000-000000000000" }),
 		},
 		// The class artery build exports for @derive(artery.DurableObject) blog.Comments.
 		exports: {

@@ -99,13 +99,40 @@ per request; secondary, from one location).
 `workersInvocationsAdaptive` (CPU, wall time, memory, GC and startup CPU quantiles, in
 microseconds). The comment windows come from Workers Logs (the observability telemetry query
 API): one event per WebSocket message the Durable Object handled, with its CPU in whole
-milliseconds. (GraphQL's Durable Object datasets had no rows for these objects.) It takes
+milliseconds. (GraphQL's Durable Object datasets had no rows for these objects when the runs
+were read; they fill in later, see `fanout-cpu.mjs` below.) It takes
 `CLOUDFLARE_API_TOKEN` (Account Analytics and Workers Observability read), or else cf's OAuth
 token (run any `cf` command first to refresh it). It writes `cpu.json`.
 
 `coldstart.mjs` measures first requests: it redeploys both apps (10 rounds by default), waits
 30 seconds, sends one request to each, and later (`--read`) finds that request in analytics
 by its version: startup CPU, request CPU, wall time. It writes `coldstart.json`.
+
+### The fan-out, build against build
+
+One Durable Object runs on one machine, and machines differ: in these runs roughly one object
+in six cost twice the CPU of its neighbours for the whole window, in every build, TypeScript
+included. So one object per app (what `load.mjs` measures) can't tell a change in a build from
+the luck of where its object landed. `fanout.mjs` measures only the fan-out, for any number of
+builds side by side, each with several comment threads (objects):
+
+```sh
+# each build deployed under its own name (BLOG_NAME; BLOG_D1_NAME and BLOG_D1_ID for the database)
+(cd artery && BLOG_NAME=fanout-new BLOG_D1_NAME=<db> BLOG_D1_ID=<uuid> npx artery deploy)
+node fanout.mjs old=<url> new=<url> ts=<url> --threads 16 --n 100 --out results/<date>-do
+node fanout.mjs old=<url> new=<url> ts=<url> --threads 8 --n 100 --clients 1 --label one --out results/<date>-do
+# later (the per-minute sums of a new Worker can take half an hour; run it again then):
+CLOUDFLARE_ACCOUNT_ID=<account id> node fanout-cpu.mjs results/<date>-do
+```
+
+Every thread gets `--clients` sockets (100 by default); comments then go round all the threads
+of all the builds in turn, each sent once every socket on its thread has the one before, so
+only one comment is in flight at a time. `fanout-cpu.mjs` reports each object on its own, from
+Workers Logs (whole milliseconds, rounded down, per message) and from GraphQL's
+`durableObjectsPeriodicGroups` (each object's CPU in microseconds and messages sent, per
+minute, and its data center). Compare builds by the median over their objects, and look at the
+whole list: a build whose objects are all slow is slow, one with a few slow objects met slow
+machines.
 
 `local-cpu.mjs` (after `npx artery build` in `artery/`) runs the Artery build's shim and module in
 Node, with D1 on `node:sqlite` and a stand-in comment thread of 100 sockets, and prints CPU per

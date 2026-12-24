@@ -10,6 +10,11 @@ two windows. [README.md](README.md) says how to run it again. Raw data:
 [results/2026-12-23/](results/2026-12-23/) (first run) and
 [results/2026-12-23-after/](results/2026-12-23-after/) (second run).
 
+The comment fan-out was then measured a third time, on its own: the old build, the new build and
+TypeScript side by side, each with many Durable Objects ([results/2026-12-23-do/](results/2026-12-23-do/)).
+The two runs gave each app one object, and one object says as much about the machine it landed
+on as about the code ("The fan-out" below).
+
 ## Summary
 
 CPU time per request, median, as Cloudflare reports it:
@@ -20,7 +25,11 @@ CPU time per request, median, as Cloudflare reports it:
 | `GET /` (50 posts from D1, list page) | 1.05 ms | **0.82 ms** | 0.70 ms | 0.66 ms | 1.23× (was 1.50×) |
 | `GET /post/:slug` (~20 KB of Markdown) | 1.15 ms | **1.03 ms** | 3.06 ms | 2.65 ms | 0.39× (was 0.38×) |
 | `POST /api/posts` (JSON, validation, D1 insert) | 0.78 ms | **0.72 ms** | 0.65 ms | 0.63 ms | 1.14× (was 1.20×) |
-| Comment to 100 WebSockets (in the Durable Object, mean) | 2.42 ms | **3.24 ms** | 1.38 ms | 1.54 ms | 2.11× (was 1.75×) |
+| Comment to 100 WebSockets (in the Durable Object) | 2.52 ms | **1.64 ms** | 1.43 ms | 1.43 ms | 1.15× (was 1.76×) |
+
+The fan-out row is from the side-by-side measurement: the first run's build, the second run's
+and TypeScript in the same window, the median of 16 objects each. The two runs themselves, with
+one object per app, read 2.42 and 3.24 ms for Artery and 1.38 and 1.54 for TypeScript.
 
 | | Artery, first run | Artery, second run | TypeScript (both runs) |
 |---|--:|--:|--:|
@@ -35,11 +44,12 @@ CPU time per request, median, as Cloudflare reports it:
   0.15 ms. The insert route moved less, 0.13 ms over to 0.09.
 - **Markdown stayed where it was.** `/post/:slug` is still well under half TypeScript's CPU
   (0.39×), with a p99 of 2.9 ms against 11.4.
-- **The Durable Object fan-out got worse on Cloudflare, and the cause isn't known.** A comment
-  sent to 100 sockets cost 3.24 ms of CPU on average, against 2.42 in the first run (TypeScript:
-  1.54 against 1.38). With one socket, the mean went from 0.04 to 0.12 ms. Every local
-  measurement says the opposite (see "The fan-out" below), and this run was the only one
-  approved, so it hasn't been run again. It needs another look.
+- **The fan-out got cheaper, though the second run read as worse.** That run's one Artery
+  object cost 3.24 ms per comment against 2.42 in the first. It was the machine: roughly one
+  object in six costs about twice what its neighbours do, for as long as it lives, in every
+  build, TypeScript included. Side by side over 16 objects each, a comment to 100 sockets costs
+  the new build 1.64 ms at the median object, the old build 2.52 and TypeScript 1.43. Per
+  socket the new build now costs what TypeScript does; what's left is about 0.2 ms per message.
 - **Bundles are 3% smaller gzipped**, not more: the Markdown library is most of the module, and
   `wasm-opt` takes only 5% off it. Startup didn't change beyond noise.
 - **Parity held:** both deployments answered all 60 checks with the same bytes
@@ -70,6 +80,12 @@ The first run's "What Artery could improve" list (below), point by point:
   the module went from 733 KB (as Blood built it, with the new code) to 690 KB, and the shim
   from 39 KB to 24 KB (8 KB gzipped).
 
+One more change came after the second run and is in the side-by-side fan-out's new build: the
+instance the shim warms up at load is now kept for the first request. A Worker refuses the
+`Response` with a body that the warm-up built, so the instance was dropped, in both runs' builds,
+and the first request of every isolate (and the first event of every Durable Object) made
+another.
+
 ## Second run in detail
 
 Same method as the first run (below): 1,200 requests per app per route, interleaved, 10
@@ -91,7 +107,8 @@ Tails improved most where the first run was worst: `/hello`'s p99.9 went from 7.
 0.73 (TypeScript: 2.54 to 0.62), and `/post`'s p99 from 3.47 to 2.88. `GET /`'s p99.9 is
 higher (10.6 ms against 5.9), from a handful of requests.
 
-Comments (Workers Logs, CPU in whole milliseconds per message):
+Comments (Workers Logs, CPU in whole milliseconds per message; one object per app, and
+Artery's was on a slow machine, see "The fan-out"):
 
 | | Messages | mean | p50 | p90 | p99 | p99.9 |
 |---|--:|--:|--:|--:|--:|--:|
@@ -140,25 +157,74 @@ a binding also run under JSPI, ~20 µs a request on `workerd`.
 
 ### The fan-out
 
-What the second run shows can't be squared with anything measured locally, so here is all of
-it:
+The second run's fan-out number (3.24 ms per comment, up from 2.42) was not the code. A Durable
+Object lives on one machine, and some machines cost about twice the CPU of others for the same
+work. Each run gave each app a single object, so each number was one draw. Measured side by
+side over many objects (`fanout.mjs`: every build gets several comment threads, each its own
+object with 100 sockets, and comments go round all of them in turn), the new build is the
+cheaper one:
 
-- **In-process** (`local-cpu.mjs`: the shim and module in Node, 100 stand-in sockets, real
-  SQLite), a comment's own JavaScript and wasm work went from ~430 µs to ~92 µs, and the
-  instance's memory stayed at 1.1 MB over 20,000 comments (no leak, so no instances dropped
-  and rebuilt).
-- **Under `workerd`** (`cf dev`, and a raw `workerd` with on-disk object storage, 400 comments
-  to 100 sockets), whole-process CPU per comment was the same for the old build, the new build
-  and TypeScript, about 7.6 to 8.2 ms under `cf dev`, and the isolate thread's busy time was
-  9.9, 9.9 and 9.8 ms. Sending 100 WebSocket frames is the runtime's work and dominates, so a
-  difference the size Cloudflare reports should still have shown.
-- **On Cloudflare** the per-message cost rose with one socket too (0.04 → 0.12 ms mean), where
-  the new code does strictly less: no `CREATE TABLE` per message, one broadcast call. Each
-  Durable Object runs on one machine, so a slower host would move every message of a window;
-  TypeScript's object also cost 11% more than in the first run. That is a guess, not a finding.
+| Build | Objects | Median object | The others | Slow objects |
+|---|--:|--:|--:|--:|
+| Artery, first run's build (3a433f2) | 16 | 2.52 ms | 2.25 to 2.77 ms | 4.21, 4.80 ms |
+| Artery, new build | 16 | **1.64 ms** | 1.33 to 1.98 ms | 3.49 ms |
+| TypeScript | 16 | 1.43 ms | 1.23 to 1.61 ms | 3.01, 3.12 ms |
 
-Telling a host effect from a code effect needs another run, ideally with the old and new
-builds side by side in the same window. Until then, treat the fan-out number as unresolved.
+Mean CPU per comment over each object's 100 comments, from Workers Logs events (whole
+milliseconds, rounded down); 2026-12-24, 00:49 to 00:57 UTC. Three earlier windows the same
+evening, with fewer objects, had the same shape (slow objects in bold):
+
+| Window (UTC) | Artery, first run's build | Artery, new build | TypeScript |
+|---|---|---|---|
+| 23:36 to 23:44, 3 objects each | 2.38, 2.40, 2.62 | 1.50, 1.51, **3.15** | 1.26, 1.34, 1.37 |
+| 23:53 to 23:59, 6 objects each | 2.29 to 2.71 | 1.50 to 1.77, **3.99** | 1.18 to 1.69 |
+| 00:35 to 00:43, 16 objects each | 2.32 to 2.80, **5.33** | (not in this window) | 1.23 to 1.65, **2.38**, **2.72**, **3.17** |
+
+What says the slow objects are their machines and not the code:
+
+- **Every build has them**, the TypeScript Worker included, and they cost each build about the
+  same factor (1.6× to 2.3×).
+- **A slow object is slow from its first connection** and stays so for the whole window. Its
+  connection events averaged 0.2 to 0.8 ms of CPU against 0.05 to 0.1 on other objects.
+- **In one object, both ways of handling a comment slow down together.** A build that handled
+  comments in the module during some minutes and in plain JavaScript (the TypeScript handler's
+  own code) during others cost 1.88 and 1.55 ms on its eleven ordinary objects, and 3.22 and
+  2.59 ms on its five slow ones ([same-object.json](results/2026-12-23-do/same-object.json)).
+- **Taking things out of the new build changed nothing.** Builds without `wasm-opt` and
+  minifying, without `init` (creating the table on every message, as before), without
+  `blockConcurrencyWhile`, without JSPI on object calls, and with the sends made after the call
+  into the module had returned, all had slow objects at the same rate. Counters logged from the
+  shim showed a slow object doing nothing extra: one `init` per start, one instance reused for
+  every event, no restarts within the window.
+- **Most slow objects ran in one data center** (objects landed in ORD or IAD, and nearly all
+  the slow ones were in ORD), though most objects in ORD were ordinary.
+
+Cloudflare has a finer number than the whole-millisecond events: each object's CPU per minute
+in microseconds, with the messages it sent (GraphQL `durableObjectsPeriodicGroups`). By that
+measure a comment costs half to three quarters of a millisecond more than the events' mean, as
+rounding down would have it, and the builds compare the same way. Medians over each build's objects:
+
+| | Artery, first run's build | Artery, new build | TypeScript |
+|---|--:|--:|--:|
+| Comment to 100 sockets (23:36 window, 3 objects) | 2.88 ms | 2.12 ms | 1.94 ms |
+| Comment to 100 sockets (23:53 window, 6 objects) | 2.91 ms | 2.28 ms | 2.03 ms |
+| Comment to 100 sockets (00:49 window, 16 objects) | 3.16 ms | 2.37 ms | 2.17 ms |
+| Comment to 1 socket (8 objects) | 0.50 ms | 0.43 ms | 0.25 ms |
+
+By this measure the new build costs 1.09× TypeScript in the last window, where the first run's
+build costs 1.46×. Taking the first and last rows, a socket costs the new build about 17 µs,
+the same as TypeScript (the first run's build: 24 µs), and a message costs it a fixed 0.18 ms
+more than TypeScript: entering the module, decoding the comment, the insert and encoding the
+answer.
+That agrees with the local measurements, which the second run's number had seemed to
+contradict: in-process (`local-cpu.mjs`), a comment's own JavaScript and wasm work went from
+~430 µs to ~92 µs between the builds, and under `workerd` the whole process spent the same
+per comment for either build and for TypeScript.
+
+For the two runs above this means: the first run's 2.42 ms was an ordinary object of that
+build, the second run's 3.24 ms was the new build on a slow machine, and TypeScript's 1.38 and
+1.54 were both ordinary. The one-socket windows (0.04 and 0.12 ms for Artery) are events that
+nearly all round down to zero, so their means count only the occasional slow event.
 
 # First run (Artery at 3a433f2)
 

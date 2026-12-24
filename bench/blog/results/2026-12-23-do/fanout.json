@@ -1,0 +1,1259 @@
+[
+  {
+    "label": "bisect",
+    "start": "2026-12-23T23:36:14.614Z",
+    "end": "2026-12-23T23:43:54.232Z",
+    "n": 300,
+    "clients": 100,
+    "builds": {
+      "old": "https://do-cmp-old.matthew-51c.workers.dev",
+      "new": "https://do-cmp-new.matthew-51c.workers.dev",
+      "plain": "https://do-cmp-plain.matthew-51c.workers.dev",
+      "noinit": "https://do-cmp-noinit.matthew-51c.workers.dev",
+      "ts": "https://do-cmp-ts.matthew-51c.workers.dev"
+    },
+    "threads": [
+      {
+        "build": "old",
+        "thread": 0,
+        "slug": "fanout-my0rtazr-bisect-0"
+      },
+      {
+        "build": "new",
+        "thread": 0,
+        "slug": "fanout-my0rtazr-bisect-0"
+      },
+      {
+        "build": "plain",
+        "thread": 0,
+        "slug": "fanout-my0rtazr-bisect-0"
+      },
+      {
+        "build": "noinit",
+        "thread": 0,
+        "slug": "fanout-my0rtazr-bisect-0"
+      },
+      {
+        "build": "ts",
+        "thread": 0,
+        "slug": "fanout-my0rtazr-bisect-0"
+      },
+      {
+        "build": "old",
+        "thread": 1,
+        "slug": "fanout-my0rtazr-bisect-1"
+      },
+      {
+        "build": "new",
+        "thread": 1,
+        "slug": "fanout-my0rtazr-bisect-1"
+      },
+      {
+        "build": "plain",
+        "thread": 1,
+        "slug": "fanout-my0rtazr-bisect-1"
+      },
+      {
+        "build": "noinit",
+        "thread": 1,
+        "slug": "fanout-my0rtazr-bisect-1"
+      },
+      {
+        "build": "ts",
+        "thread": 1,
+        "slug": "fanout-my0rtazr-bisect-1"
+      },
+      {
+        "build": "old",
+        "thread": 2,
+        "slug": "fanout-my0rtazr-bisect-2"
+      },
+      {
+        "build": "new",
+        "thread": 2,
+        "slug": "fanout-my0rtazr-bisect-2"
+      },
+      {
+        "build": "plain",
+        "thread": 2,
+        "slug": "fanout-my0rtazr-bisect-2"
+      },
+      {
+        "build": "noinit",
+        "thread": 2,
+        "slug": "fanout-my0rtazr-bisect-2"
+      },
+      {
+        "build": "ts",
+        "thread": 2,
+        "slug": "fanout-my0rtazr-bisect-2"
+      }
+    ]
+  },
+  {
+    "label": "one",
+    "start": "2026-12-23T23:47:34.577Z",
+    "end": "2026-12-23T23:52:00.862Z",
+    "n": 100,
+    "clients": 1,
+    "builds": {
+      "old": "https://do-cmp-old.matthew-51c.workers.dev",
+      "new": "https://do-cmp-new.matthew-51c.workers.dev",
+      "plain": "https://do-cmp-plain.matthew-51c.workers.dev",
+      "noinit": "https://do-cmp-noinit.matthew-51c.workers.dev",
+      "ts": "https://do-cmp-ts.matthew-51c.workers.dev"
+    },
+    "threads": [
+      {
+        "build": "old",
+        "thread": 0,
+        "slug": "fanout-my0s88vj-one-0"
+      },
+      {
+        "build": "new",
+        "thread": 0,
+        "slug": "fanout-my0s88vj-one-0"
+      },
+      {
+        "build": "plain",
+        "thread": 0,
+        "slug": "fanout-my0s88vj-one-0"
+      },
+      {
+        "build": "noinit",
+        "thread": 0,
+        "slug": "fanout-my0s88vj-one-0"
+      },
+      {
+        "build": "ts",
+        "thread": 0,
+        "slug": "fanout-my0s88vj-one-0"
+      },
+      {
+        "build": "old",
+        "thread": 1,
+        "slug": "fanout-my0s88vj-one-1"
+      },
+      {
+        "build": "new",
+        "thread": 1,
+        "slug": "fanout-my0s88vj-one-1"
+      },
+      {
+        "build": "plain",
+        "thread": 1,
+        "slug": "fanout-my0s88vj-one-1"
+      },
+      {
+        "build": "noinit",
+        "thread": 1,
+        "slug": "fanout-my0s88vj-one-1"
+      },
+      {
+        "build": "ts",
+        "thread": 1,
+        "slug": "fanout-my0s88vj-one-1"
+      },
+      {
+        "build": "old",
+        "thread": 2,
+        "slug": "fanout-my0s88vj-one-2"
+      },
+      {
+        "build": "new",
+        "thread": 2,
+        "slug": "fanout-my0s88vj-one-2"
+      },
+      {
+        "build": "plain",
+        "thread": 2,
+        "slug": "fanout-my0s88vj-one-2"
+      },
+      {
+        "build": "noinit",
+        "thread": 2,
+        "slug": "fanout-my0s88vj-one-2"
+      },
+      {
+        "build": "ts",
+        "thread": 2,
+        "slug": "fanout-my0s88vj-one-2"
+      },
+      {
+        "build": "old",
+        "thread": 3,
+        "slug": "fanout-my0s88vj-one-3"
+      },
+      {
+        "build": "new",
+        "thread": 3,
+        "slug": "fanout-my0s88vj-one-3"
+      },
+      {
+        "build": "plain",
+        "thread": 3,
+        "slug": "fanout-my0s88vj-one-3"
+      },
+      {
+        "build": "noinit",
+        "thread": 3,
+        "slug": "fanout-my0s88vj-one-3"
+      },
+      {
+        "build": "ts",
+        "thread": 3,
+        "slug": "fanout-my0s88vj-one-3"
+      },
+      {
+        "build": "old",
+        "thread": 4,
+        "slug": "fanout-my0s88vj-one-4"
+      },
+      {
+        "build": "new",
+        "thread": 4,
+        "slug": "fanout-my0s88vj-one-4"
+      },
+      {
+        "build": "plain",
+        "thread": 4,
+        "slug": "fanout-my0s88vj-one-4"
+      },
+      {
+        "build": "noinit",
+        "thread": 4,
+        "slug": "fanout-my0s88vj-one-4"
+      },
+      {
+        "build": "ts",
+        "thread": 4,
+        "slug": "fanout-my0s88vj-one-4"
+      },
+      {
+        "build": "old",
+        "thread": 5,
+        "slug": "fanout-my0s88vj-one-5"
+      },
+      {
+        "build": "new",
+        "thread": 5,
+        "slug": "fanout-my0s88vj-one-5"
+      },
+      {
+        "build": "plain",
+        "thread": 5,
+        "slug": "fanout-my0s88vj-one-5"
+      },
+      {
+        "build": "noinit",
+        "thread": 5,
+        "slug": "fanout-my0s88vj-one-5"
+      },
+      {
+        "build": "ts",
+        "thread": 5,
+        "slug": "fanout-my0s88vj-one-5"
+      },
+      {
+        "build": "old",
+        "thread": 6,
+        "slug": "fanout-my0s88vj-one-6"
+      },
+      {
+        "build": "new",
+        "thread": 6,
+        "slug": "fanout-my0s88vj-one-6"
+      },
+      {
+        "build": "plain",
+        "thread": 6,
+        "slug": "fanout-my0s88vj-one-6"
+      },
+      {
+        "build": "noinit",
+        "thread": 6,
+        "slug": "fanout-my0s88vj-one-6"
+      },
+      {
+        "build": "ts",
+        "thread": 6,
+        "slug": "fanout-my0s88vj-one-6"
+      },
+      {
+        "build": "old",
+        "thread": 7,
+        "slug": "fanout-my0s88vj-one-7"
+      },
+      {
+        "build": "new",
+        "thread": 7,
+        "slug": "fanout-my0s88vj-one-7"
+      },
+      {
+        "build": "plain",
+        "thread": 7,
+        "slug": "fanout-my0s88vj-one-7"
+      },
+      {
+        "build": "noinit",
+        "thread": 7,
+        "slug": "fanout-my0s88vj-one-7"
+      },
+      {
+        "build": "ts",
+        "thread": 7,
+        "slug": "fanout-my0s88vj-one-7"
+      }
+    ]
+  },
+  {
+    "label": "diag",
+    "start": "2026-12-23T23:53:18.125Z",
+    "end": "2026-12-23T23:59:23.900Z",
+    "n": 150,
+    "clients": 100,
+    "builds": {
+      "old": "https://do-cmp-old.matthew-51c.workers.dev",
+      "new": "https://do-cmp-new.matthew-51c.workers.dev",
+      "diag": "https://do-cmp-diag.matthew-51c.workers.dev",
+      "ts": "https://do-cmp-ts.matthew-51c.workers.dev"
+    },
+    "threads": [
+      {
+        "build": "old",
+        "thread": 0,
+        "slug": "fanout-my0sesic-diag-0"
+      },
+      {
+        "build": "new",
+        "thread": 0,
+        "slug": "fanout-my0sesic-diag-0"
+      },
+      {
+        "build": "diag",
+        "thread": 0,
+        "slug": "fanout-my0sesic-diag-0"
+      },
+      {
+        "build": "ts",
+        "thread": 0,
+        "slug": "fanout-my0sesic-diag-0"
+      },
+      {
+        "build": "old",
+        "thread": 1,
+        "slug": "fanout-my0sesic-diag-1"
+      },
+      {
+        "build": "new",
+        "thread": 1,
+        "slug": "fanout-my0sesic-diag-1"
+      },
+      {
+        "build": "diag",
+        "thread": 1,
+        "slug": "fanout-my0sesic-diag-1"
+      },
+      {
+        "build": "ts",
+        "thread": 1,
+        "slug": "fanout-my0sesic-diag-1"
+      },
+      {
+        "build": "old",
+        "thread": 2,
+        "slug": "fanout-my0sesic-diag-2"
+      },
+      {
+        "build": "new",
+        "thread": 2,
+        "slug": "fanout-my0sesic-diag-2"
+      },
+      {
+        "build": "diag",
+        "thread": 2,
+        "slug": "fanout-my0sesic-diag-2"
+      },
+      {
+        "build": "ts",
+        "thread": 2,
+        "slug": "fanout-my0sesic-diag-2"
+      },
+      {
+        "build": "old",
+        "thread": 3,
+        "slug": "fanout-my0sesic-diag-3"
+      },
+      {
+        "build": "new",
+        "thread": 3,
+        "slug": "fanout-my0sesic-diag-3"
+      },
+      {
+        "build": "diag",
+        "thread": 3,
+        "slug": "fanout-my0sesic-diag-3"
+      },
+      {
+        "build": "ts",
+        "thread": 3,
+        "slug": "fanout-my0sesic-diag-3"
+      },
+      {
+        "build": "old",
+        "thread": 4,
+        "slug": "fanout-my0sesic-diag-4"
+      },
+      {
+        "build": "new",
+        "thread": 4,
+        "slug": "fanout-my0sesic-diag-4"
+      },
+      {
+        "build": "diag",
+        "thread": 4,
+        "slug": "fanout-my0sesic-diag-4"
+      },
+      {
+        "build": "ts",
+        "thread": 4,
+        "slug": "fanout-my0sesic-diag-4"
+      },
+      {
+        "build": "old",
+        "thread": 5,
+        "slug": "fanout-my0sesic-diag-5"
+      },
+      {
+        "build": "new",
+        "thread": 5,
+        "slug": "fanout-my0sesic-diag-5"
+      },
+      {
+        "build": "diag",
+        "thread": 5,
+        "slug": "fanout-my0sesic-diag-5"
+      },
+      {
+        "build": "ts",
+        "thread": 5,
+        "slug": "fanout-my0sesic-diag-5"
+      }
+    ]
+  },
+  {
+    "label": "variants",
+    "start": "2026-12-24T00:08:03.764Z",
+    "end": "2026-12-24T00:12:20.462Z",
+    "n": 60,
+    "clients": 100,
+    "builds": {
+      "diag": "https://do-cmp-diag.matthew-51c.workers.dev",
+      "noblock": "https://do-cmp-noblock.matthew-51c.workers.dev",
+      "nojspi": "https://do-cmp-nojspi.matthew-51c.workers.dev",
+      "defer": "https://do-cmp-defer.matthew-51c.workers.dev"
+    },
+    "threads": [
+      {
+        "build": "diag",
+        "thread": 0,
+        "slug": "fanout-my0swmvs-variants-0"
+      },
+      {
+        "build": "noblock",
+        "thread": 0,
+        "slug": "fanout-my0swmvs-variants-0"
+      },
+      {
+        "build": "nojspi",
+        "thread": 0,
+        "slug": "fanout-my0swmvs-variants-0"
+      },
+      {
+        "build": "defer",
+        "thread": 0,
+        "slug": "fanout-my0swmvs-variants-0"
+      },
+      {
+        "build": "diag",
+        "thread": 1,
+        "slug": "fanout-my0swmvs-variants-1"
+      },
+      {
+        "build": "noblock",
+        "thread": 1,
+        "slug": "fanout-my0swmvs-variants-1"
+      },
+      {
+        "build": "nojspi",
+        "thread": 1,
+        "slug": "fanout-my0swmvs-variants-1"
+      },
+      {
+        "build": "defer",
+        "thread": 1,
+        "slug": "fanout-my0swmvs-variants-1"
+      },
+      {
+        "build": "diag",
+        "thread": 2,
+        "slug": "fanout-my0swmvs-variants-2"
+      },
+      {
+        "build": "noblock",
+        "thread": 2,
+        "slug": "fanout-my0swmvs-variants-2"
+      },
+      {
+        "build": "nojspi",
+        "thread": 2,
+        "slug": "fanout-my0swmvs-variants-2"
+      },
+      {
+        "build": "defer",
+        "thread": 2,
+        "slug": "fanout-my0swmvs-variants-2"
+      },
+      {
+        "build": "diag",
+        "thread": 3,
+        "slug": "fanout-my0swmvs-variants-3"
+      },
+      {
+        "build": "noblock",
+        "thread": 3,
+        "slug": "fanout-my0swmvs-variants-3"
+      },
+      {
+        "build": "nojspi",
+        "thread": 3,
+        "slug": "fanout-my0swmvs-variants-3"
+      },
+      {
+        "build": "defer",
+        "thread": 3,
+        "slug": "fanout-my0swmvs-variants-3"
+      },
+      {
+        "build": "diag",
+        "thread": 4,
+        "slug": "fanout-my0swmvs-variants-4"
+      },
+      {
+        "build": "noblock",
+        "thread": 4,
+        "slug": "fanout-my0swmvs-variants-4"
+      },
+      {
+        "build": "nojspi",
+        "thread": 4,
+        "slug": "fanout-my0swmvs-variants-4"
+      },
+      {
+        "build": "defer",
+        "thread": 4,
+        "slug": "fanout-my0swmvs-variants-4"
+      },
+      {
+        "build": "diag",
+        "thread": 5,
+        "slug": "fanout-my0swmvs-variants-5"
+      },
+      {
+        "build": "noblock",
+        "thread": 5,
+        "slug": "fanout-my0swmvs-variants-5"
+      },
+      {
+        "build": "nojspi",
+        "thread": 5,
+        "slug": "fanout-my0swmvs-variants-5"
+      },
+      {
+        "build": "defer",
+        "thread": 5,
+        "slug": "fanout-my0swmvs-variants-5"
+      },
+      {
+        "build": "diag",
+        "thread": 6,
+        "slug": "fanout-my0swmvs-variants-6"
+      },
+      {
+        "build": "noblock",
+        "thread": 6,
+        "slug": "fanout-my0swmvs-variants-6"
+      },
+      {
+        "build": "nojspi",
+        "thread": 6,
+        "slug": "fanout-my0swmvs-variants-6"
+      },
+      {
+        "build": "defer",
+        "thread": 6,
+        "slug": "fanout-my0swmvs-variants-6"
+      },
+      {
+        "build": "diag",
+        "thread": 7,
+        "slug": "fanout-my0swmvs-variants-7"
+      },
+      {
+        "build": "noblock",
+        "thread": 7,
+        "slug": "fanout-my0swmvs-variants-7"
+      },
+      {
+        "build": "nojspi",
+        "thread": 7,
+        "slug": "fanout-my0swmvs-variants-7"
+      },
+      {
+        "build": "defer",
+        "thread": 7,
+        "slug": "fanout-my0swmvs-variants-7"
+      },
+      {
+        "build": "diag",
+        "thread": 8,
+        "slug": "fanout-my0swmvs-variants-8"
+      },
+      {
+        "build": "noblock",
+        "thread": 8,
+        "slug": "fanout-my0swmvs-variants-8"
+      },
+      {
+        "build": "nojspi",
+        "thread": 8,
+        "slug": "fanout-my0swmvs-variants-8"
+      },
+      {
+        "build": "defer",
+        "thread": 8,
+        "slug": "fanout-my0swmvs-variants-8"
+      },
+      {
+        "build": "diag",
+        "thread": 9,
+        "slug": "fanout-my0swmvs-variants-9"
+      },
+      {
+        "build": "noblock",
+        "thread": 9,
+        "slug": "fanout-my0swmvs-variants-9"
+      },
+      {
+        "build": "nojspi",
+        "thread": 9,
+        "slug": "fanout-my0swmvs-variants-9"
+      },
+      {
+        "build": "defer",
+        "thread": 9,
+        "slug": "fanout-my0swmvs-variants-9"
+      }
+    ]
+  },
+  {
+    "label": "modes",
+    "start": "2026-12-24T00:20:34.792Z",
+    "end": "2026-12-24T00:29:15.613Z",
+    "n": 300,
+    "clients": 100,
+    "builds": {
+      "modes": "https://do-cmp-modes.matthew-51c.workers.dev"
+    },
+    "threads": [
+      {
+        "build": "modes",
+        "thread": 0,
+        "slug": "fanout-my0teaia-modes-0"
+      },
+      {
+        "build": "modes",
+        "thread": 1,
+        "slug": "fanout-my0teaia-modes-1"
+      },
+      {
+        "build": "modes",
+        "thread": 2,
+        "slug": "fanout-my0teaia-modes-2"
+      },
+      {
+        "build": "modes",
+        "thread": 3,
+        "slug": "fanout-my0teaia-modes-3"
+      },
+      {
+        "build": "modes",
+        "thread": 4,
+        "slug": "fanout-my0teaia-modes-4"
+      },
+      {
+        "build": "modes",
+        "thread": 5,
+        "slug": "fanout-my0teaia-modes-5"
+      },
+      {
+        "build": "modes",
+        "thread": 6,
+        "slug": "fanout-my0teaia-modes-6"
+      },
+      {
+        "build": "modes",
+        "thread": 7,
+        "slug": "fanout-my0teaia-modes-7"
+      },
+      {
+        "build": "modes",
+        "thread": 8,
+        "slug": "fanout-my0teaia-modes-8"
+      },
+      {
+        "build": "modes",
+        "thread": 9,
+        "slug": "fanout-my0teaia-modes-9"
+      },
+      {
+        "build": "modes",
+        "thread": 10,
+        "slug": "fanout-my0teaia-modes-10"
+      },
+      {
+        "build": "modes",
+        "thread": 11,
+        "slug": "fanout-my0teaia-modes-11"
+      },
+      {
+        "build": "modes",
+        "thread": 12,
+        "slug": "fanout-my0teaia-modes-12"
+      },
+      {
+        "build": "modes",
+        "thread": 13,
+        "slug": "fanout-my0teaia-modes-13"
+      },
+      {
+        "build": "modes",
+        "thread": 14,
+        "slug": "fanout-my0teaia-modes-14"
+      },
+      {
+        "build": "modes",
+        "thread": 15,
+        "slug": "fanout-my0teaia-modes-15"
+      }
+    ]
+  },
+  {
+    "label": "modes2",
+    "start": "2026-12-24T00:34:52.662Z",
+    "end": "2026-12-24T00:43:13.559Z",
+    "n": 100,
+    "clients": 100,
+    "builds": {
+      "modes": "https://do-cmp-modes.matthew-51c.workers.dev",
+      "old": "https://do-cmp-old.matthew-51c.workers.dev",
+      "ts": "https://do-cmp-ts.matthew-51c.workers.dev"
+    },
+    "threads": [
+      {
+        "build": "modes",
+        "thread": 0,
+        "slug": "fanout-my0tumdk-modes2-0"
+      },
+      {
+        "build": "old",
+        "thread": 0,
+        "slug": "fanout-my0tumdk-modes2-0"
+      },
+      {
+        "build": "ts",
+        "thread": 0,
+        "slug": "fanout-my0tumdk-modes2-0"
+      },
+      {
+        "build": "modes",
+        "thread": 1,
+        "slug": "fanout-my0tumdk-modes2-1"
+      },
+      {
+        "build": "old",
+        "thread": 1,
+        "slug": "fanout-my0tumdk-modes2-1"
+      },
+      {
+        "build": "ts",
+        "thread": 1,
+        "slug": "fanout-my0tumdk-modes2-1"
+      },
+      {
+        "build": "modes",
+        "thread": 2,
+        "slug": "fanout-my0tumdk-modes2-2"
+      },
+      {
+        "build": "old",
+        "thread": 2,
+        "slug": "fanout-my0tumdk-modes2-2"
+      },
+      {
+        "build": "ts",
+        "thread": 2,
+        "slug": "fanout-my0tumdk-modes2-2"
+      },
+      {
+        "build": "modes",
+        "thread": 3,
+        "slug": "fanout-my0tumdk-modes2-3"
+      },
+      {
+        "build": "old",
+        "thread": 3,
+        "slug": "fanout-my0tumdk-modes2-3"
+      },
+      {
+        "build": "ts",
+        "thread": 3,
+        "slug": "fanout-my0tumdk-modes2-3"
+      },
+      {
+        "build": "modes",
+        "thread": 4,
+        "slug": "fanout-my0tumdk-modes2-4"
+      },
+      {
+        "build": "old",
+        "thread": 4,
+        "slug": "fanout-my0tumdk-modes2-4"
+      },
+      {
+        "build": "ts",
+        "thread": 4,
+        "slug": "fanout-my0tumdk-modes2-4"
+      },
+      {
+        "build": "modes",
+        "thread": 5,
+        "slug": "fanout-my0tumdk-modes2-5"
+      },
+      {
+        "build": "old",
+        "thread": 5,
+        "slug": "fanout-my0tumdk-modes2-5"
+      },
+      {
+        "build": "ts",
+        "thread": 5,
+        "slug": "fanout-my0tumdk-modes2-5"
+      },
+      {
+        "build": "modes",
+        "thread": 6,
+        "slug": "fanout-my0tumdk-modes2-6"
+      },
+      {
+        "build": "old",
+        "thread": 6,
+        "slug": "fanout-my0tumdk-modes2-6"
+      },
+      {
+        "build": "ts",
+        "thread": 6,
+        "slug": "fanout-my0tumdk-modes2-6"
+      },
+      {
+        "build": "modes",
+        "thread": 7,
+        "slug": "fanout-my0tumdk-modes2-7"
+      },
+      {
+        "build": "old",
+        "thread": 7,
+        "slug": "fanout-my0tumdk-modes2-7"
+      },
+      {
+        "build": "ts",
+        "thread": 7,
+        "slug": "fanout-my0tumdk-modes2-7"
+      },
+      {
+        "build": "modes",
+        "thread": 8,
+        "slug": "fanout-my0tumdk-modes2-8"
+      },
+      {
+        "build": "old",
+        "thread": 8,
+        "slug": "fanout-my0tumdk-modes2-8"
+      },
+      {
+        "build": "ts",
+        "thread": 8,
+        "slug": "fanout-my0tumdk-modes2-8"
+      },
+      {
+        "build": "modes",
+        "thread": 9,
+        "slug": "fanout-my0tumdk-modes2-9"
+      },
+      {
+        "build": "old",
+        "thread": 9,
+        "slug": "fanout-my0tumdk-modes2-9"
+      },
+      {
+        "build": "ts",
+        "thread": 9,
+        "slug": "fanout-my0tumdk-modes2-9"
+      },
+      {
+        "build": "modes",
+        "thread": 10,
+        "slug": "fanout-my0tumdk-modes2-10"
+      },
+      {
+        "build": "old",
+        "thread": 10,
+        "slug": "fanout-my0tumdk-modes2-10"
+      },
+      {
+        "build": "ts",
+        "thread": 10,
+        "slug": "fanout-my0tumdk-modes2-10"
+      },
+      {
+        "build": "modes",
+        "thread": 11,
+        "slug": "fanout-my0tumdk-modes2-11"
+      },
+      {
+        "build": "old",
+        "thread": 11,
+        "slug": "fanout-my0tumdk-modes2-11"
+      },
+      {
+        "build": "ts",
+        "thread": 11,
+        "slug": "fanout-my0tumdk-modes2-11"
+      },
+      {
+        "build": "modes",
+        "thread": 12,
+        "slug": "fanout-my0tumdk-modes2-12"
+      },
+      {
+        "build": "old",
+        "thread": 12,
+        "slug": "fanout-my0tumdk-modes2-12"
+      },
+      {
+        "build": "ts",
+        "thread": 12,
+        "slug": "fanout-my0tumdk-modes2-12"
+      },
+      {
+        "build": "modes",
+        "thread": 13,
+        "slug": "fanout-my0tumdk-modes2-13"
+      },
+      {
+        "build": "old",
+        "thread": 13,
+        "slug": "fanout-my0tumdk-modes2-13"
+      },
+      {
+        "build": "ts",
+        "thread": 13,
+        "slug": "fanout-my0tumdk-modes2-13"
+      },
+      {
+        "build": "modes",
+        "thread": 14,
+        "slug": "fanout-my0tumdk-modes2-14"
+      },
+      {
+        "build": "old",
+        "thread": 14,
+        "slug": "fanout-my0tumdk-modes2-14"
+      },
+      {
+        "build": "ts",
+        "thread": 14,
+        "slug": "fanout-my0tumdk-modes2-14"
+      },
+      {
+        "build": "modes",
+        "thread": 15,
+        "slug": "fanout-my0tumdk-modes2-15"
+      },
+      {
+        "build": "old",
+        "thread": 15,
+        "slug": "fanout-my0tumdk-modes2-15"
+      },
+      {
+        "build": "ts",
+        "thread": 15,
+        "slug": "fanout-my0tumdk-modes2-15"
+      }
+    ]
+  },
+  {
+    "label": "final",
+    "start": "2026-12-24T00:49:12.239Z",
+    "end": "2026-12-24T00:57:13.621Z",
+    "n": 100,
+    "clients": 100,
+    "builds": {
+      "new": "https://do-cmp-final.matthew-51c.workers.dev",
+      "old": "https://do-cmp-old.matthew-51c.workers.dev",
+      "ts": "https://do-cmp-ts.matthew-51c.workers.dev"
+    },
+    "threads": [
+      {
+        "build": "new",
+        "thread": 0,
+        "slug": "fanout-my0ud5ly-final-0"
+      },
+      {
+        "build": "old",
+        "thread": 0,
+        "slug": "fanout-my0ud5ly-final-0"
+      },
+      {
+        "build": "ts",
+        "thread": 0,
+        "slug": "fanout-my0ud5ly-final-0"
+      },
+      {
+        "build": "new",
+        "thread": 1,
+        "slug": "fanout-my0ud5ly-final-1"
+      },
+      {
+        "build": "old",
+        "thread": 1,
+        "slug": "fanout-my0ud5ly-final-1"
+      },
+      {
+        "build": "ts",
+        "thread": 1,
+        "slug": "fanout-my0ud5ly-final-1"
+      },
+      {
+        "build": "new",
+        "thread": 2,
+        "slug": "fanout-my0ud5ly-final-2"
+      },
+      {
+        "build": "old",
+        "thread": 2,
+        "slug": "fanout-my0ud5ly-final-2"
+      },
+      {
+        "build": "ts",
+        "thread": 2,
+        "slug": "fanout-my0ud5ly-final-2"
+      },
+      {
+        "build": "new",
+        "thread": 3,
+        "slug": "fanout-my0ud5ly-final-3"
+      },
+      {
+        "build": "old",
+        "thread": 3,
+        "slug": "fanout-my0ud5ly-final-3"
+      },
+      {
+        "build": "ts",
+        "thread": 3,
+        "slug": "fanout-my0ud5ly-final-3"
+      },
+      {
+        "build": "new",
+        "thread": 4,
+        "slug": "fanout-my0ud5ly-final-4"
+      },
+      {
+        "build": "old",
+        "thread": 4,
+        "slug": "fanout-my0ud5ly-final-4"
+      },
+      {
+        "build": "ts",
+        "thread": 4,
+        "slug": "fanout-my0ud5ly-final-4"
+      },
+      {
+        "build": "new",
+        "thread": 5,
+        "slug": "fanout-my0ud5ly-final-5"
+      },
+      {
+        "build": "old",
+        "thread": 5,
+        "slug": "fanout-my0ud5ly-final-5"
+      },
+      {
+        "build": "ts",
+        "thread": 5,
+        "slug": "fanout-my0ud5ly-final-5"
+      },
+      {
+        "build": "new",
+        "thread": 6,
+        "slug": "fanout-my0ud5ly-final-6"
+      },
+      {
+        "build": "old",
+        "thread": 6,
+        "slug": "fanout-my0ud5ly-final-6"
+      },
+      {
+        "build": "ts",
+        "thread": 6,
+        "slug": "fanout-my0ud5ly-final-6"
+      },
+      {
+        "build": "new",
+        "thread": 7,
+        "slug": "fanout-my0ud5ly-final-7"
+      },
+      {
+        "build": "old",
+        "thread": 7,
+        "slug": "fanout-my0ud5ly-final-7"
+      },
+      {
+        "build": "ts",
+        "thread": 7,
+        "slug": "fanout-my0ud5ly-final-7"
+      },
+      {
+        "build": "new",
+        "thread": 8,
+        "slug": "fanout-my0ud5ly-final-8"
+      },
+      {
+        "build": "old",
+        "thread": 8,
+        "slug": "fanout-my0ud5ly-final-8"
+      },
+      {
+        "build": "ts",
+        "thread": 8,
+        "slug": "fanout-my0ud5ly-final-8"
+      },
+      {
+        "build": "new",
+        "thread": 9,
+        "slug": "fanout-my0ud5ly-final-9"
+      },
+      {
+        "build": "old",
+        "thread": 9,
+        "slug": "fanout-my0ud5ly-final-9"
+      },
+      {
+        "build": "ts",
+        "thread": 9,
+        "slug": "fanout-my0ud5ly-final-9"
+      },
+      {
+        "build": "new",
+        "thread": 10,
+        "slug": "fanout-my0ud5ly-final-10"
+      },
+      {
+        "build": "old",
+        "thread": 10,
+        "slug": "fanout-my0ud5ly-final-10"
+      },
+      {
+        "build": "ts",
+        "thread": 10,
+        "slug": "fanout-my0ud5ly-final-10"
+      },
+      {
+        "build": "new",
+        "thread": 11,
+        "slug": "fanout-my0ud5ly-final-11"
+      },
+      {
+        "build": "old",
+        "thread": 11,
+        "slug": "fanout-my0ud5ly-final-11"
+      },
+      {
+        "build": "ts",
+        "thread": 11,
+        "slug": "fanout-my0ud5ly-final-11"
+      },
+      {
+        "build": "new",
+        "thread": 12,
+        "slug": "fanout-my0ud5ly-final-12"
+      },
+      {
+        "build": "old",
+        "thread": 12,
+        "slug": "fanout-my0ud5ly-final-12"
+      },
+      {
+        "build": "ts",
+        "thread": 12,
+        "slug": "fanout-my0ud5ly-final-12"
+      },
+      {
+        "build": "new",
+        "thread": 13,
+        "slug": "fanout-my0ud5ly-final-13"
+      },
+      {
+        "build": "old",
+        "thread": 13,
+        "slug": "fanout-my0ud5ly-final-13"
+      },
+      {
+        "build": "ts",
+        "thread": 13,
+        "slug": "fanout-my0ud5ly-final-13"
+      },
+      {
+        "build": "new",
+        "thread": 14,
+        "slug": "fanout-my0ud5ly-final-14"
+      },
+      {
+        "build": "old",
+        "thread": 14,
+        "slug": "fanout-my0ud5ly-final-14"
+      },
+      {
+        "build": "ts",
+        "thread": 14,
+        "slug": "fanout-my0ud5ly-final-14"
+      },
+      {
+        "build": "new",
+        "thread": 15,
+        "slug": "fanout-my0ud5ly-final-15"
+      },
+      {
+        "build": "old",
+        "thread": 15,
+        "slug": "fanout-my0ud5ly-final-15"
+      },
+      {
+        "build": "ts",
+        "thread": 15,
+        "slug": "fanout-my0ud5ly-final-15"
+      }
+    ]
+  }
+]

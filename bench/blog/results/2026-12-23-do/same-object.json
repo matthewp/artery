@@ -1,0 +1,638 @@
+[
+ {
+  "label": "modes",
+  "start": "2026-12-24T00:20:34.792Z",
+  "end": "2026-12-24T00:29:15.613Z",
+  "modes": [
+   "wasm",
+   "js",
+   "wasm-deferred-sends",
+   "js-plus-empty-wasm-call"
+  ],
+  "note": "mode = modes[UTC minute mod 4]; CPU from Workers Logs events, whole ms rounded down",
+  "objects": [
+   {
+    "object": "408b0161b5f3",
+    "wasm": {
+     "messages": 64,
+     "meanCpuMs": 1.359
+    },
+    "js": {
+     "messages": 79,
+     "meanCpuMs": 1.278
+    },
+    "wasm-deferred-sends": {
+     "messages": 41,
+     "meanCpuMs": 1.317
+    },
+    "js-plus-empty-wasm-call": {
+     "messages": 37,
+     "meanCpuMs": 1.108
+    }
+   },
+   {
+    "object": "7f211e1dd71d",
+    "wasm": {
+     "messages": 69,
+     "meanCpuMs": 1.464
+    },
+    "js": {
+     "messages": 78,
+     "meanCpuMs": 1.526
+    },
+    "wasm-deferred-sends": {
+     "messages": 41,
+     "meanCpuMs": 1.659
+    },
+    "js-plus-empty-wasm-call": {
+     "messages": 38,
+     "meanCpuMs": 1.447
+    }
+   },
+   {
+    "object": "4b96477fb9d4",
+    "wasm": {
+     "messages": 65,
+     "meanCpuMs": 1.538
+    },
+    "js": {
+     "messages": 79,
+     "meanCpuMs": 1.544
+    },
+    "wasm-deferred-sends": {
+     "messages": 40,
+     "meanCpuMs": 1.575
+    },
+    "js-plus-empty-wasm-call": {
+     "messages": 39,
+     "meanCpuMs": 1.41
+    }
+   },
+   {
+    "object": "d8d13d954e22",
+    "wasm": {
+     "messages": 64,
+     "meanCpuMs": 1.563
+    },
+    "js": {
+     "messages": 79,
+     "meanCpuMs": 1.468
+    },
+    "wasm-deferred-sends": {
+     "messages": 41,
+     "meanCpuMs": 1.488
+    },
+    "js-plus-empty-wasm-call": {
+     "messages": 39,
+     "meanCpuMs": 1.359
+    }
+   },
+   {
+    "object": "3b6d98fad3f8",
+    "wasm": {
+     "messages": 66,
+     "meanCpuMs": 1.591
+    },
+    "js": {
+     "messages": 80,
+     "meanCpuMs": 1.275
+    },
+    "wasm-deferred-sends": {
+     "messages": 40,
+     "meanCpuMs": 1.475
+    },
+    "js-plus-empty-wasm-call": {
+     "messages": 36,
+     "meanCpuMs": 1.389
+    }
+   },
+   {
+    "object": "b9336a6c25b3",
+    "wasm": {
+     "messages": 65,
+     "meanCpuMs": 1.6
+    },
+    "js": {
+     "messages": 79,
+     "meanCpuMs": 1.405
+    },
+    "wasm-deferred-sends": {
+     "messages": 41,
+     "meanCpuMs": 1.585
+    },
+    "js-plus-empty-wasm-call": {
+     "messages": 37,
+     "meanCpuMs": 1.351
+    }
+   },
+   {
+    "object": "907be4941c54",
+    "wasm": {
+     "messages": 71,
+     "meanCpuMs": 1.62
+    },
+    "js": {
+     "messages": 79,
+     "meanCpuMs": 1.291
+    },
+    "wasm-deferred-sends": {
+     "messages": 39,
+     "meanCpuMs": 1.564
+    },
+    "js-plus-empty-wasm-call": {
+     "messages": 38,
+     "meanCpuMs": 1.263
+    }
+   },
+   {
+    "object": "8fb6b6f77409",
+    "wasm": {
+     "messages": 66,
+     "meanCpuMs": 1.621
+    },
+    "js": {
+     "messages": 77,
+     "meanCpuMs": 1.273
+    },
+    "wasm-deferred-sends": {
+     "messages": 39,
+     "meanCpuMs": 1.692
+    },
+    "js-plus-empty-wasm-call": {
+     "messages": 39,
+     "meanCpuMs": 1.128
+    }
+   },
+   {
+    "object": "304655ba7f8f",
+    "wasm": {
+     "messages": 66,
+     "meanCpuMs": 1.636
+    },
+    "js": {
+     "messages": 79,
+     "meanCpuMs": 1.494
+    },
+    "wasm-deferred-sends": {
+     "messages": 39,
+     "meanCpuMs": 1.744
+    },
+    "js-plus-empty-wasm-call": {
+     "messages": 40,
+     "meanCpuMs": 1.3
+    }
+   },
+   {
+    "object": "b519c97263c1",
+    "wasm": {
+     "messages": 68,
+     "meanCpuMs": 1.721
+    },
+    "js": {
+     "messages": 79,
+     "meanCpuMs": 1.658
+    },
+    "wasm-deferred-sends": {
+     "messages": 38,
+     "meanCpuMs": 1.789
+    },
+    "js-plus-empty-wasm-call": {
+     "messages": 39,
+     "meanCpuMs": 1.436
+    }
+   },
+   {
+    "object": "568ce11530db",
+    "wasm": {
+     "messages": 67,
+     "meanCpuMs": 1.731
+    },
+    "js": {
+     "messages": 78,
+     "meanCpuMs": 1.436
+    },
+    "wasm-deferred-sends": {
+     "messages": 41,
+     "meanCpuMs": 1.976
+    },
+    "js-plus-empty-wasm-call": {
+     "messages": 40,
+     "meanCpuMs": 1.325
+    }
+   },
+   {
+    "object": "5de94872fe12",
+    "wasm": {
+     "messages": 66,
+     "meanCpuMs": 1.742
+    },
+    "js": {
+     "messages": 79,
+     "meanCpuMs": 1.392
+    },
+    "wasm-deferred-sends": {
+     "messages": 42,
+     "meanCpuMs": 1.762
+    },
+    "js-plus-empty-wasm-call": {
+     "messages": 38,
+     "meanCpuMs": 1.395
+    }
+   },
+   {
+    "object": "2732322a909b",
+    "wasm": {
+     "messages": 66,
+     "meanCpuMs": 1.742
+    },
+    "js": {
+     "messages": 79,
+     "meanCpuMs": 1.494
+    },
+    "wasm-deferred-sends": {
+     "messages": 43,
+     "meanCpuMs": 1.698
+    },
+    "js-plus-empty-wasm-call": {
+     "messages": 37,
+     "meanCpuMs": 1.459
+    }
+   },
+   {
+    "object": "1f9ed7266c76",
+    "wasm": {
+     "messages": 67,
+     "meanCpuMs": 1.791
+    },
+    "js": {
+     "messages": 80,
+     "meanCpuMs": 1.663
+    },
+    "wasm-deferred-sends": {
+     "messages": 43,
+     "meanCpuMs": 1.907
+    },
+    "js-plus-empty-wasm-call": {
+     "messages": 38,
+     "meanCpuMs": 1.553
+    }
+   },
+   {
+    "object": "a5c8ec5fb896",
+    "wasm": {
+     "messages": 64,
+     "meanCpuMs": 1.797
+    },
+    "js": {
+     "messages": 79,
+     "meanCpuMs": 1.532
+    },
+    "wasm-deferred-sends": {
+     "messages": 41,
+     "meanCpuMs": 1.634
+    },
+    "js-plus-empty-wasm-call": {
+     "messages": 40,
+     "meanCpuMs": 1.475
+    }
+   },
+   {
+    "object": "001ccf0e6295",
+    "wasm": {
+     "messages": 67,
+     "meanCpuMs": 1.806
+    },
+    "js": {
+     "messages": 79,
+     "meanCpuMs": 1.671
+    },
+    "wasm-deferred-sends": {
+     "messages": 42,
+     "meanCpuMs": 1.976
+    },
+    "js-plus-empty-wasm-call": {
+     "messages": 40,
+     "meanCpuMs": 1.325
+    }
+   }
+  ]
+ },
+ {
+  "label": "modes2",
+  "start": "2026-12-24T00:34:52.662Z",
+  "end": "2026-12-24T00:43:13.559Z",
+  "modes": [
+   "wasm",
+   "js",
+   "js-plus-empty-wasm-call",
+   "js-plus-empty-wasm-call-no-jspi"
+  ],
+  "note": "mode = modes[UTC minute mod 4]; CPU from Workers Logs events, whole ms rounded down",
+  "objects": [
+   {
+    "object": "e0d40f8664f0",
+    "wasm": {
+     "messages": 24,
+     "meanCpuMs": 1.458
+    },
+    "js": {
+     "messages": 24,
+     "meanCpuMs": 1.292
+    },
+    "js-plus-empty-wasm-call": {
+     "messages": 27,
+     "meanCpuMs": 1.185
+    },
+    "js-plus-empty-wasm-call-no-jspi": {
+     "messages": 25,
+     "meanCpuMs": 1.56
+    }
+   },
+   {
+    "object": "f12a1cb76911",
+    "wasm": {
+     "messages": 25,
+     "meanCpuMs": 1.52
+    },
+    "js": {
+     "messages": 24,
+     "meanCpuMs": 1.583
+    },
+    "js-plus-empty-wasm-call": {
+     "messages": 27,
+     "meanCpuMs": 1.407
+    },
+    "js-plus-empty-wasm-call-no-jspi": {
+     "messages": 24,
+     "meanCpuMs": 1.417
+    }
+   },
+   {
+    "object": "0199836a41fd",
+    "wasm": {
+     "messages": 24,
+     "meanCpuMs": 1.792
+    },
+    "js": {
+     "messages": 24,
+     "meanCpuMs": 1.708
+    },
+    "js-plus-empty-wasm-call": {
+     "messages": 25,
+     "meanCpuMs": 1.84
+    },
+    "js-plus-empty-wasm-call-no-jspi": {
+     "messages": 27,
+     "meanCpuMs": 1.704
+    }
+   },
+   {
+    "object": "a5979065a2bd",
+    "wasm": {
+     "messages": 24,
+     "meanCpuMs": 1.833
+    },
+    "js": {
+     "messages": 24,
+     "meanCpuMs": 1.458
+    },
+    "js-plus-empty-wasm-call": {
+     "messages": 25,
+     "meanCpuMs": 1.44
+    },
+    "js-plus-empty-wasm-call-no-jspi": {
+     "messages": 27,
+     "meanCpuMs": 1.296
+    }
+   },
+   {
+    "object": "fa5b6c88047c",
+    "wasm": {
+     "messages": 25,
+     "meanCpuMs": 1.84
+    },
+    "js": {
+     "messages": 23,
+     "meanCpuMs": 1.435
+    },
+    "js-plus-empty-wasm-call": {
+     "messages": 25,
+     "meanCpuMs": 1.12
+    },
+    "js-plus-empty-wasm-call-no-jspi": {
+     "messages": 27,
+     "meanCpuMs": 1.296
+    }
+   },
+   {
+    "object": "f97baeb19e4a",
+    "wasm": {
+     "messages": 25,
+     "meanCpuMs": 1.92
+    },
+    "js": {
+     "messages": 23,
+     "meanCpuMs": 1.348
+    },
+    "js-plus-empty-wasm-call": {
+     "messages": 25,
+     "meanCpuMs": 1.48
+    },
+    "js-plus-empty-wasm-call-no-jspi": {
+     "messages": 27,
+     "meanCpuMs": 1.296
+    }
+   },
+   {
+    "object": "a82af76b630b",
+    "wasm": {
+     "messages": 23,
+     "meanCpuMs": 1.957
+    },
+    "js": {
+     "messages": 25,
+     "meanCpuMs": 1.68
+    },
+    "js-plus-empty-wasm-call": {
+     "messages": 27,
+     "meanCpuMs": 1.63
+    },
+    "js-plus-empty-wasm-call-no-jspi": {
+     "messages": 25,
+     "meanCpuMs": 1.48
+    }
+   },
+   {
+    "object": "a14cc455bb8a",
+    "wasm": {
+     "messages": 25,
+     "meanCpuMs": 1.96
+    },
+    "js": {
+     "messages": 23,
+     "meanCpuMs": 1.565
+    },
+    "js-plus-empty-wasm-call": {
+     "messages": 25,
+     "meanCpuMs": 1.88
+    },
+    "js-plus-empty-wasm-call-no-jspi": {
+     "messages": 27,
+     "meanCpuMs": 1.852
+    }
+   },
+   {
+    "object": "168bf3b4a85f",
+    "wasm": {
+     "messages": 25,
+     "meanCpuMs": 2.04
+    },
+    "js": {
+     "messages": 24,
+     "meanCpuMs": 1.792
+    },
+    "js-plus-empty-wasm-call": {
+     "messages": 27,
+     "meanCpuMs": 1.667
+    },
+    "js-plus-empty-wasm-call-no-jspi": {
+     "messages": 24,
+     "meanCpuMs": 1.792
+    }
+   },
+   {
+    "object": "0dbb4a03d605",
+    "wasm": {
+     "messages": 24,
+     "meanCpuMs": 2.125
+    },
+    "js": {
+     "messages": 24,
+     "meanCpuMs": 1.583
+    },
+    "js-plus-empty-wasm-call": {
+     "messages": 24,
+     "meanCpuMs": 1.458
+    },
+    "js-plus-empty-wasm-call-no-jspi": {
+     "messages": 28,
+     "meanCpuMs": 1.393
+    }
+   },
+   {
+    "object": "5445c539e8c2",
+    "wasm": {
+     "messages": 25,
+     "meanCpuMs": 2.28
+    },
+    "js": {
+     "messages": 23,
+     "meanCpuMs": 1.609
+    },
+    "js-plus-empty-wasm-call": {
+     "messages": 25,
+     "meanCpuMs": 1.48
+    },
+    "js-plus-empty-wasm-call-no-jspi": {
+     "messages": 27,
+     "meanCpuMs": 1.852
+    }
+   },
+   {
+    "object": "80da25521fc7",
+    "wasm": {
+     "messages": 23,
+     "meanCpuMs": 2.826
+    },
+    "js": {
+     "messages": 25,
+     "meanCpuMs": 2.24
+    },
+    "js-plus-empty-wasm-call": {
+     "messages": 26,
+     "meanCpuMs": 2.5
+    },
+    "js-plus-empty-wasm-call-no-jspi": {
+     "messages": 26,
+     "meanCpuMs": 2.192
+    }
+   },
+   {
+    "object": "4a1addd8badd",
+    "wasm": {
+     "messages": 23,
+     "meanCpuMs": 2.957
+    },
+    "js": {
+     "messages": 25,
+     "meanCpuMs": 2.64
+    },
+    "js-plus-empty-wasm-call": {
+     "messages": 27,
+     "meanCpuMs": 2.741
+    },
+    "js-plus-empty-wasm-call-no-jspi": {
+     "messages": 25,
+     "meanCpuMs": 2.48
+    }
+   },
+   {
+    "object": "023d863f1ea5",
+    "wasm": {
+     "messages": 23,
+     "meanCpuMs": 3
+    },
+    "js": {
+     "messages": 25,
+     "meanCpuMs": 2.6
+    },
+    "js-plus-empty-wasm-call": {
+     "messages": 27,
+     "meanCpuMs": 2.593
+    },
+    "js-plus-empty-wasm-call-no-jspi": {
+     "messages": 25,
+     "meanCpuMs": 2.68
+    }
+   },
+   {
+    "object": "e28fc2b4395e",
+    "wasm": {
+     "messages": 25,
+     "meanCpuMs": 3.64
+    },
+    "js": {
+     "messages": 24,
+     "meanCpuMs": 2.625
+    },
+    "js-plus-empty-wasm-call": {
+     "messages": 24,
+     "meanCpuMs": 2.833
+    },
+    "js-plus-empty-wasm-call-no-jspi": {
+     "messages": 27,
+     "meanCpuMs": 3.259
+    }
+   },
+   {
+    "object": "2c39ab012a2e",
+    "wasm": {
+     "messages": 25,
+     "meanCpuMs": 3.68
+    },
+    "js": {
+     "messages": 23,
+     "meanCpuMs": 2.826
+    },
+    "js-plus-empty-wasm-call": {
+     "messages": 25,
+     "meanCpuMs": 3.4
+    },
+    "js-plus-empty-wasm-call-no-jspi": {
+     "messages": 27,
+     "meanCpuMs": 2.778
+    }
+   }
+  ]
+ }
+]
