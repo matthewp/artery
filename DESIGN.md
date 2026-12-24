@@ -602,7 +602,11 @@ new Response(...)
   path no app has, through the plain export with logs muted. That moves the instance and the
   lazy compilation of the request path into the isolate's startup (Cloudflare's reported startup
   went from 1-2 ms to ~10 ms) and out of the first request (on workerd: 8.4 ms of CPU down to
-  ~1.9 ms, a JS Worker's 2.0). `blood(module, { warm: 0 })` turns it off.
+  ~1.9 ms, a JS Worker's 2.0). `blood(module, { warm: 0 })` turns it off. Whatever route the
+  path lands on runs (an app's catch-all, say: `artery_go` lets a warm-up through), stopping at
+  the first call that would wait. The `Response` the warm-up builds has no body, since a Worker
+  refuses one with a body outside a handler; the instance then waits in the pool for the first
+  request, or for a Durable Object's first event.
 - **Responses:** `artery_respond` builds the headers as a plain object (a `Headers` only when a
   name repeats), and caches the object per distinct header text: in workerd, `new Response(body,
   { headers: [[k, v]] })` costs ~3 µs a header more than an object.

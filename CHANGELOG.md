@@ -29,6 +29,10 @@ are on the site's [Releases](https://artery.matthew-51c.workers.dev/releases) pa
   in a single call into the module, without a promise; responses build their headers as a plain
   object; D1 and SQL results cross in a leaner format, all of their text encoded at once; template
   escaping is table-driven; literal route patterns match without splitting the path.
+- **The warm-up keeps its instance.** The instance the shim warms up when a Worker loads now
+  serves the first request, where it used to be dropped (a Worker refuses the `Response` with a
+  body the warm-up built at load), leaving the first request, and the first event of every
+  Durable Object, to make another. An app with a catch-all route gets its warm-up back too.
 - Apps built with an earlier `artery` need `artery build` again (the module and the shim must
   come from the same version, as always).
 

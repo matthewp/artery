@@ -41,5 +41,8 @@ jobs:
         working-directory: site
         run: npx artery build
 
+      - name: Shim tests
+        run: ARTERY_TEST_BUILD=site/build node --test js/shim.test.mjs
+
       - name: Package contents
         run: npm pack --dry-run

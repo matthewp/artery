@@ -472,6 +472,7 @@ export function blood(module, options = {}) {
       // to never wait. Then the module stops and the shim runs it again.
       artery_go: (info) => {
         ctx.info = info >>> 0;
+        if (ctx.warming) return 1;
         if ((info & 1) && !ctx.body) return 0;
         if (!ctx.sync) return 1;
         const route = info >>> 1;
@@ -822,8 +823,8 @@ export function blood(module, options = {}) {
   // A warm-up at load time, in the isolate's startup rather than in its first request: make the
   // first instance and send it a request for a path no app has. That does the lazy compilation
   // of the module's request path and the wrappers ahead of time (on workerd the first request
-  // went from ~8 ms of CPU to ~2 ms, a JavaScript Worker's). Logs are muted; if anything throws
-  // the instance is dropped.
+  // went from ~8 ms of CPU to ~2 ms, a JavaScript Worker's), and leaves the instance in the
+  // pool for the first request. Logs are muted; if the run throws the instance is dropped.
   function warmUp(times) {
     if (!(times > 0)) return;
     const it = instantiate();
@@ -832,10 +833,13 @@ export function blood(module, options = {}) {
     try {
       for (let i = 0; i < times; i++) {
         // run() pools the instance when it finishes; take it back for the next round.
-        const out = run(it, req, null, { body: null, exec: null, info: -1 }, false);
+        // Whatever route the path lands on (an app's catch-all, say) runs: artery_go lets a
+        // warm-up through, and a route that waits on the Worker stops at that call.
+        const out = run(it, req, null, { body: EMPTY, exec: null, info: -1 }, false);
         if (pool[pool.length - 1] === it) pool.pop();
         if (!out || out === STOPPED || out === RETRY) return;
-        new Response(out.body, { status: out.status, headers: out.headers });
+        // Workers refuse a Response with a body outside a handler, so this one has none.
+        try { new Response(null, { status: out.status, headers: out.headers }); } catch {}
       }
       it.ctx.warming = false;
       pool.push(it);
