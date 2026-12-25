@@ -19,6 +19,11 @@ npx artery deploy    # build and cf deploy (sign in once with npx cf auth login)
 - `samples/`: the code the pages show, as a Blood package of its own that `artery test` compiles
   and runs. `app/snippets.blood` holds the pieces the pages show; a test checks each is still
   verbatim in its sample file, so after changing a sample, copy the changed lines there.
+- `public/`: static files, served before the app (`wrangler.config.ts` points cf at it):
+  `og.png`, the share card behind every page's `og:image`, and `_headers` for its caching.
+  It's rendered from `og/og.html` with the homepage's heart; after changing either, run
+  `npm install --no-save playwright-core && node og/render.mjs` (set `CHROMIUM` to use a
+  Chromium you have) and commit the new `og.png`.
 
 Keep the content for people using Artery: what it is, how to start, how it works. Artery and
 Blood are pre-alpha.

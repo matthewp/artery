@@ -203,5 +203,5 @@ pub struct site.ReferencePage {
 
 pub fn site.reference_page() -> artery.Response {
     let p = site.ReferencePage { sections: site.reference_sections() }
-    site.page(.Reference, "Reference · Artery", "The Artery API: requests, responses, routes, templates, bindings, Durable Objects and testing.", artery.render(p))
+    site.page(.Reference, "/reference", "Reference · Artery", "The Artery API: requests, responses, routes, templates, bindings, Durable Objects and testing.", artery.render(p))
 }

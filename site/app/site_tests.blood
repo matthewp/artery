@@ -57,6 +57,40 @@ test "the pages render" {
     }
 }
 
+test "every page has a canonical link and a share card" {
+    provide { artery.Testing, site.App.Live } {
+        let home = get("/").text_body()
+        assert home.contains("<link rel=\"canonical\" href=\"https://artery.blood.gives/\">")
+        assert home.contains("<meta property=\"og:url\" content=\"https://artery.blood.gives/\">")
+        assert home.contains("<meta property=\"og:title\" content=\"Artery: Cloudflare Workers in Blood\">")
+        assert home.contains("<meta property=\"og:site_name\" content=\"Artery\">")
+        assert home.contains("<meta property=\"og:type\" content=\"website\">")
+        assert home.contains("<meta property=\"og:description\" content=\"Artery is a web framework for Cloudflare Workers written in Blood: typed routes, compile-checked templates, and bindings as services.\">")
+        assert home.contains("<meta name=\"twitter:card\" content=\"summary_large_image\">")
+        for path in ["/", "/start", "/guide", "/guide/templates", "/reference", "/releases"] {
+            let body = get(path).text_body()
+            assert body.contains("<link rel=\"canonical\" href=\"https://artery.blood.gives$path\">")
+            assert body.contains("<meta property=\"og:url\" content=\"https://artery.blood.gives$path\">")
+            assert body.contains("<meta property=\"og:image\" content=\"https://artery.blood.gives/og.png\">")
+            assert body.contains("<meta property=\"og:image:width\" content=\"1200\">")
+            assert body.contains("<meta property=\"og:image:height\" content=\"630\">")
+            assert body.contains("<meta property=\"og:image:alt\" content=\"")
+            assert body.contains("<meta name=\"twitter:image\" content=\"https://artery.blood.gives/og.png\">")
+            assert body.contains("<meta name=\"twitter:title\" content=\"")
+            assert body.contains("<meta name=\"twitter:description\" content=\"")
+        }
+        let topic = get("/guide/templates").text_body()
+        assert topic.contains("<meta property=\"og:title\" content=\"Templates · Artery guide\">")
+        let start = get("/start").text_body()
+        assert start.contains("<meta property=\"og:description\" content=\"Install Blood, make an Artery app, test it, run it locally and deploy it to Cloudflare.\">")
+        assert start.contains("<meta name=\"twitter:description\" content=\"Install Blood, make an Artery app, test it, run it locally and deploy it to Cloudflare.\">")
+        let missing = get("/nope").text_body()
+        assert !missing.contains("rel=\"canonical\"")
+        assert !missing.contains("og:url")
+        assert missing.contains("<meta property=\"og:description\" content=\"Artery is a web framework")
+    }
+}
+
 test "anything else is a page that says so" {
     provide { artery.Testing, site.App.Live } {
         let res = get("/nope/<x>")

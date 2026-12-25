@@ -45,5 +45,5 @@ namespace site
 pub struct site.ReleasesPage {}
 
 pub fn site.releases_page() -> artery.Response {
-    site.page(.Releases, "Releases · Artery", "Artery's releases and what changed in each.", artery.render(site.ReleasesPage {}))
+    site.page(.Releases, "/releases", "Releases · Artery", "Artery's releases and what changed in each.", artery.render(site.ReleasesPage {}))
 }

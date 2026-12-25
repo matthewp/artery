@@ -29,7 +29,7 @@ pub struct site.GuideIndex {
 }
 
 pub fn site.guide_index() -> artery.Response {
-    site.page(.Guide, "Guide · Artery", "The Artery guide: templates, routes, bindings, Durable Objects and testing.", artery.render(site.GuideIndex { topics: site.topics() }))
+    site.page(.Guide, "/guide", "Guide · Artery", "The Artery guide: templates, routes, bindings, Durable Objects and testing.", artery.render(site.GuideIndex { topics: site.topics() }))
 }
 
 @derive(artery.Template)
@@ -97,7 +97,7 @@ pub fn site.guide_topic(slug: str) -> Option<artery.Response> {
         next: if at + 1 < all.len() { all[at + 1].clone() } else { none.clone() },
     }
     let title: str = all[at].title.clone()
-    .Some(site.page(.Guide, "$title · Artery guide", all[at].blurb, artery.render(frame)))
+    .Some(site.page(.Guide, "/guide/$slug", "$title · Artery guide", all[at].blurb, artery.render(frame)))
 }
 
 // --- Templates ------------------------------------------------------------------------

@@ -94,7 +94,7 @@ pub fn site.start_page() -> artery.Response {
         config: site.file("cloudflare.config.ts", CONFIG_TS),
         deploy: site.shell("npx cf auth login   # once: sign in to Cloudflare\nnpx artery deploy"),
     }
-    site.page(.Start, "Get started · Artery", "Install Blood, make an Artery app, test it, run it locally and deploy it to Cloudflare.", artery.render(p))
+    site.page(.Start, "/start", "Get started · Artery", "Install Blood, make an Artery app, test it, run it locally and deploy it to Cloudflare.", artery.render(p))
 }
 
 priv const BLOOD_INSTALL: str = r#"curl -fsSLO https://github.com/anomalyco/blood/raw/v0.0.19/tools/install/install.sh && sh install.sh --version 0.0.19

@@ -1,0 +1,66 @@
+<!doctype html>
+<!-- The share card (1200x630) behind og:image. render.mjs puts the homepage's heart
+     (HEART in app/home.blood) where the HEART comment is, freezes it at its last frame,
+     and writes public/og.png. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter+Tight:wght@300;400;500;600&display=block">
+<style>
+  :root { --bone: #f2eee6; --paper: #f8f5ef; --ink: #17161a; --mid: #6d6a66; --rule: rgba(23, 22, 26, .16); --red: #c8102e; --sans: "Inter Tight", system-ui, sans-serif; --mono: "IBM Plex Mono", ui-monospace, monospace; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; }
+  body { background: var(--bone); color: var(--ink); font-family: var(--sans); }
+  .card { position: relative; width: 1200px; height: 630px; display: grid; grid-template-columns: 650px 1fr; }
+  .card::before { content: ""; position: absolute; inset: 24px; border: 1.5px solid var(--ink); pointer-events: none; }
+  .left { padding: 64px 0 60px 72px; display: flex; flex-direction: column; }
+  .brand { display: flex; align-items: center; gap: 16px; font: 600 50px/1 var(--sans); letter-spacing: -.03em; }
+  .brand svg { width: 52px; height: 52px; }
+  .brand b { color: var(--red); font-weight: 600; }
+  h1 { font: 300 70px/1 var(--sans); letter-spacing: -.045em; margin: auto 0 0; }
+  h1 em { font-style: normal; font-weight: 500; }
+  h1 .dot { color: var(--red); }
+  .meta { margin-top: auto; display: flex; flex-direction: column; gap: 12px; }
+  .label { font: 500 22px/1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--mid); }
+  .url { font: 500 26px/1.2 var(--mono); color: var(--red); letter-spacing: .01em; }
+  .right { display: flex; align-items: center; justify-content: center; padding: 48px 72px 48px 0; }
+
+  figure.plate { margin: 0; width: 448px; border: 1.5px solid var(--ink); background: var(--paper); padding: 16px 16px 10px; }
+  .plate svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .plate .ecg { border-top: 1px solid var(--rule); margin-top: 6px; }
+  .caps path { fill: none; stroke: var(--ink); stroke-width: 1; }
+  .caps-flow path { fill: none; stroke: var(--red); stroke-width: 2.2; stroke-linecap: round; }
+  .t-ink use { fill: none; stroke: var(--ink); stroke-width: calc(var(--w) * 1px + 2.4px); }
+  .t-bone use { fill: none; stroke: var(--paper); stroke-width: calc(var(--w) * 1px); }
+  .t-flow use { fill: none; stroke: var(--red); stroke-width: calc(var(--w) * 1px - 6px); }
+  .c-ink use { fill: none; stroke: var(--ink); stroke-width: 6.4; stroke-linecap: round; }
+  .c-bone use { fill: none; stroke: var(--paper); stroke-width: 4.2; stroke-linecap: round; }
+  .c-flow use { fill: none; stroke: var(--red); stroke-width: 2.8; stroke-linecap: round; }
+  .organ { fill: var(--paper); stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; }
+  .shade { fill: url(#hatch); }
+  .flush { fill: url(#hatchR); opacity: .35; }
+  .groove { fill: none; stroke: var(--ink); stroke-width: .7; stroke-dasharray: 2 4; }
+  .labels path { fill: none; stroke: var(--ink); stroke-width: 1; }
+  .labels text { font: 500 22px var(--mono); fill: var(--ink); letter-spacing: .02em; }
+  .labels .opt { display: none; }
+  .cuts ellipse { fill: #8f0a20; stroke: var(--ink); stroke-width: 1.2; }
+  .ecg .grid { fill: none; stroke: rgba(200, 16, 46, .14); stroke-width: .6; }
+  .ecg .base { fill: none; stroke: rgba(23, 22, 26, .22); stroke-width: 1.2; }
+  .ecg .live { fill: none; stroke: var(--red); stroke-width: 2.6; stroke-linejoin: round; }
+  .ecg .erase { display: none; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="left">
+    <div class="brand"><svg viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="10" fill="none" stroke="#17161a" stroke-width="1.2"/><path d="M11 4.5c0 0-4.2 5.2-4.2 8a4.2 4.2 0 0 0 8.4 0c0-2.8-4.2-8-4.2-8z" fill="#c8102e"/></svg><span>Artery<b>.</b></span></div>
+    <h1>Nothing reaches the heart <em>unchecked</em><span class="dot">.</span></h1>
+    <div class="meta">
+      <div class="label">Cloudflare Workers, in Blood</div>
+      <div class="url">artery.blood.gives</div>
+    </div>
+  </div>
+  <div class="right"><!--HEART--></div>
+</div>
+</body>
+</html>
