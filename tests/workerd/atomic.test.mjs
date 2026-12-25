@@ -98,3 +98,16 @@ test("database_size grows with what is stored", async () => {
   await o.call("grow", 50);
   assert.ok(await o.call("size") >= small + 500_000);
 });
+
+test("whether an operation is atomic is asked of the module once", async () => {
+  const o = await fresh("asked");
+  await o.call("dry_run");
+  await o.call("size");
+  const asked = await o.asked();
+  assert.ok(asked > 0);
+  for (let i = 0; i < 3; i++) {
+    await o.call("dry_run");
+    await o.call("size");
+  }
+  assert.equal(await o.asked(), asked);
+});

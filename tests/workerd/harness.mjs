@@ -19,6 +19,8 @@ export const sabotages = {
   // rollback() is accepted and ignored.
   "ignore-rollback": [["ctx.rollback = true;", ""]],
   // An instance goes back to the pool after a trap.
+  // Whether an operation is atomic is asked of the module on every call, not once.
+  "no-atomic-cache": [["if (known !== undefined) return known;", ""]],
   "keep-trapped": [["if (ok && reuse && pool.length < POOL_MAX && ex.memory.buffer.byteLength <= MEMORY_MAX) pool.push(it);\n    return ok ? reply", "pool.push(it);\n    return ok ? reply"]],
 };
 
@@ -31,12 +33,26 @@ function edited(shim, name) {
   return shim;
 }
 
+// Counts the calls the shim makes to the module's artery_object_atomic (asked()). Imported
+// before worker.js, so it wraps every instance the shim makes.
+const spy = `const Instance = WebAssembly.Instance;
+globalThis.arteryAsked = 0;
+WebAssembly.Instance = function (module, imports) {
+  const inst = new Instance(module, imports);
+  const ask = inst.exports.artery_object_atomic;
+  if (!ask) return inst;
+  return { exports: { ...inst.exports, artery_object_atomic: (...a) => { globalThis.arteryAsked++; return ask(...a); } } };
+};
+`;
+
 // The generated classes, each with a `probe` that looks at the object's storage without Artery.
-const entry = `import * as app from "./worker.js";
+const entry = `import "./spy.js";
+import * as app from "./worker.js";
 import { handle } from "./worker.js";
 const probed = (Base) => class extends Base {
   probe(sql) { return this.ctx.storage.sql.exec(sql).toArray(); }
   stats() { return handle.stats(); }
+  asked() { return globalThis.arteryAsked; }
 };
 export const Atomic = probed(app.Atomic);
 export default { async fetch(request, env, ctx) {
@@ -57,6 +73,7 @@ export async function start({ sabotage = process.env.SABOTAGE, compatibilityDate
     name: "wk", compatibilityDate, exports,
     manifest: { mainModule: "index.js", modules: {
       "index.js": { type: "esm", contents: entry },
+      "spy.js": { type: "esm", contents: spy },
       "worker.js": { type: "esm", contents: `${file("worker.js", "utf8")}\nexport { handle };\n` },
       "shim.mjs": { type: "esm", contents: edited(file("shim.mjs", "utf8"), sabotage) },
       "app.wasm": { type: "wasm", contents: file("app.wasm") },
@@ -77,6 +94,7 @@ export async function start({ sabotage = process.env.SABOTAGE, compatibilityDate
     },
     probe: (sql) => send({ cls, name, how: "probe", args: [sql] }),
     stats: () => send({ cls, name, how: "stats", args: [] }),
+    asked: () => send({ cls, name, how: "asked", args: [] }),
   });
   return { object, stop: () => mf.dispose() };
 }

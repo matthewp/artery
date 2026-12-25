@@ -21,6 +21,7 @@ const RETRY = Symbol("retry under JSPI");
 const waited = (e) => e === NEEDS_JSPI || (WebAssembly.SuspendError && e instanceof WebAssembly.SuspendError);
 const EMPTY = new Uint8Array(0);
 const HANDLE_MAX = 0x7fffffff;
+const ATOMIC_KEPT = 1024;
 const WARM_HEADERS = [["accept", "*/*"], ["accept-encoding", "gzip, br"], ["cf-connecting-ip", "192.0.2.1"], ["cf-ray", "0000000000000000"], ["host", "artery.invalid"], ["user-agent", "artery-warm-up"]];
 
 // The request, in artery/wire.blood's format (method, URL, no headers: the module asks for
@@ -861,13 +862,20 @@ export function blood(module, options = {}) {
     } catch {} finally { it.ctx.warming = false; }
   }
   // Whether the call's operation is @artery.atomic. The module says (the derive's is_atomic),
-  // so a misread of the source can't leave one running without its transaction.
+  // so a misread of the source can't leave one running without its transaction. The answer is
+  // fixed per class and operation, so it is asked once and kept (up to ATOMIC_KEPT of them: an
+  // operation name comes from the caller, and a class has only so many).
+  const atomicOps = new Map();
   function isAtomic(it, binding, name, id, op) {
     if (!it.objectAtomic) return false;
+    const key = `${binding}\n${op}`;
+    const known = atomicOps.get(key);
+    if (known !== undefined) return known;
     const ex = it.inst.exports;
     const [p, size, used] = writeStrings(ex, [binding, name, id, op, ""]);
     const atomic = it.objectAtomic(p, used) === 1;
     ex.blood_free(p, size);
+    if (atomicOps.size < ATOMIC_KEPT) atomicOps.set(key, atomic);
     return atomic;
   }
 
