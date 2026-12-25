@@ -28,7 +28,9 @@ export const sabotages = {
   "wait-writing": [["if (writing(ctx)) {", "if (false) {"]],
   // A page brings the whole result, as sql() does.
   "no-row-cap": [["if (n === rowCap) break;", "if (n === 100000) break;"]],
-  "no-byte-cap": [["if (body.n + c.held.length > byteCap)", "if (false)"]],
+  "no-byte-cap": [["if (bytes + c.size > byteCap)", "if (false)"]],
+  // A cursor's numbers go as rows() sends them: a rounded integer past 2^53 passes for exact.
+  "loose-numbers": [["exact ? cellIsInt(x) : Number.isInteger(x)", "Number.isInteger(x)"]],
   "keep-alarm": [["await st.deleteAlarm();", ""]],
   "keep-data": [["await st.deleteAll();", ""]],
   // After delete_all the object carries on as started: init doesn't run again.

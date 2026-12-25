@@ -130,6 +130,7 @@ function encodeValue(o, x) {
 // blob only its length), then every text and blob back to back. All the text is encoded in one
 // encodeInto: when it's ASCII (written === length), the UTF-16 lengths already written are the
 // byte lengths; otherwise they are worked out again.
+// `exact` is for cursors: see cellIsInt.
 function utf8Length(s) {
   let n = 0;
   for (let i = 0; i < s.length; i++) {
@@ -142,8 +143,8 @@ function utf8Length(s) {
   return n;
 }
 const asBytes = (x) => (x instanceof Uint8Array ? x : x instanceof ArrayBuffer ? new Uint8Array(x) : new Uint8Array(x.buffer ?? x, x.byteOffset ?? 0, x.byteLength ?? x.length));
-function encodeRows(columns, rows) {
-  const o = new Out(512);
+function encodeRows(columns, rows) { return writeRows(new Out(512), columns, rows, false).done(); }
+function writeRows(o, columns, rows, exact) {
   o.u32(columns.length);
   for (const c of columns) o.str(c);
   o.u32(rows.length);
@@ -154,8 +155,9 @@ function encodeRows(columns, rows) {
       const x = r[j];
       if (typeof x === "string") { o.u8(3); at.push(o.n); o.u32(x.length); texts.push(x); units += x.length; }
       else if (typeof x === "number") {
-        if (Number.isInteger(x) && x >= 0 && x <= 0xffffffff) { o.room(9); o.b[o.n] = 1; o.v.setUint32(o.n + 1, x, true); o.v.setUint32(o.n + 5, 0, true); o.n += 9; }
-        else if (Number.isInteger(x)) o.u8(1).i64(x);
+        const int = exact ? cellIsInt(x) : Number.isInteger(x);
+        if (int && x >= 0 && x <= 0xffffffff) { o.room(9); o.b[o.n] = 1; o.v.setUint32(o.n + 1, x, true); o.v.setUint32(o.n + 5, 0, true); o.n += 9; }
+        else if (int) o.u8(1).i64(x);
         else o.u8(2).f64(x);
       }
       else if (x === null || x === undefined) o.u8(0);
@@ -163,14 +165,14 @@ function encodeRows(columns, rows) {
       else { const b = asBytes(x); o.u8(4); at.push(o.n); o.u32(b.length); texts.push(b); (blobs ??= new Set()).add(texts.length - 1); }
     }
   }
-  if (!texts.length) return o.done();
+  if (!texts.length) return o;
   if (!blobs) {
     const all = texts.length === 1 ? texts[0] : texts.join("");
     o.room(3 * all.length);
     const w = enc.encodeInto(all, o.b.subarray(o.n)).written;
     o.n += w;
     if (w !== units) for (let k = 0; k < texts.length; k++) o.v.setUint32(at[k], utf8Length(texts[k]), true);
-    return o.done();
+    return o;
   }
   for (let k = 0; k < texts.length; k++) {
     const t = texts[k];
@@ -180,15 +182,26 @@ function encodeRows(columns, rows) {
     o.v.setUint32(at[k], w, true);
     o.n += w;
   }
-  return o.done();
+  return o;
 }
 
-// A cursor's values. sql.exec answers every number as a JS number, so an integer past 2^53 has
+// A cursor's numbers. sql.exec answers every number as a JS number, so an integer past 2^53 has
 // already been rounded, and an integer-valued REAL looks like an integer. Only a safe integer
 // goes as an int; the rest (Infinity, -0, 1e300, a rounded id) goes as the exact double it is.
-function encodeCell(o, x) {
-  if (typeof x === "number" && !(Number.isSafeInteger(x) && !Object.is(x, -0))) o.u8(2).f64(x);
-  else encodeValue(o, x);
+const cellIsInt = (x) => Number.isSafeInteger(x) && !Object.is(x, -0);
+
+// What a cursor row counts for against max_bytes (artery.row_size): the bytes its values take in
+// the rows format, a tag and 8 for a number, a tag, a length and the bytes for a text or blob.
+function rowSize(r) {
+  let n = 0;
+  for (let j = 0; j < r.length; j++) {
+    const x = r[j];
+    if (typeof x === "string") n += 5 + utf8Length(x);
+    else if (typeof x === "number" || typeof x === "bigint") n += 9;
+    else if (x === null || x === undefined) n += 1;
+    else n += 5 + asBytes(x).length;
+  }
+  return n;
 }
 
 const encodeRun = (changes, last) => new Out(16).u64(changes).i64(last).done();
@@ -598,17 +611,17 @@ export function blood(module, options = {}) {
           const cur = st.sql.exec(text(qp, qn), ...decodeValues(view(pp, pn)));
           const columns = cur.columnNames;
           const id = nextCursor();
-          (ctx.cursors ??= new Map()).set(id, { cur, rows: cur.raw(), columns: columns.length, held: null, done: false, error: null, stats: null });
+          (ctx.cursors ??= new Map()).set(id, { cur, rows: cur.raw(), columns, held: null, size: 0, done: false, error: null, stats: null });
           const o = new Out().u32(id).u32(columns.length);
           for (const c of columns) o.str(c);
           return hold(o.done());
         } catch (e) { hold(String(e?.message ?? e)); return -2; }
       },
-      // A page: done (u8), size of the row held back by max_bytes (u32, 0 for none), column
-      // count, row count, then the values row by row. A row is stepped and encoded here before
-      // it is known to fit, and one that doesn't waits in `held` for the next page. So a page
-      // reads one row past its own (and workerd steps one past that). An error met after some
-      // rows waits too: those rows are answered, and the next page fails.
+      // A page: its rows (as rows() sends them, with the cursor's columns), then done (u8) and
+      // the size of the row held back by max_bytes (u32, 0 for none). A row is stepped and sized
+      // here before it is known to fit, and one that doesn't waits in `held` for the next page.
+      // So a page reads one row past its own (and workerd steps one past that). An error met
+      // after some rows waits too: those rows are answered, and the next page fails.
       artery_st_cursor_next: (wp, wn, id, maxRows, maxBytes) => {
         const st = storage(ctx, text(wp, wn));
         if (typeof st === "string") { hold(st); return -2; }
@@ -618,30 +631,31 @@ export function blood(module, options = {}) {
         const rowCap = maxRows >>> 0, byteCap = maxBytes >>> 0;
         if (!rowCap || !byteCap) { hold("sql_next needs max_rows and max_bytes of at least 1"); return -2; }
         try {
-          const body = new Out();
-          let n = 0, cut = 0;
+          const page = [];
+          let n = 0, bytes = 0, cut = 0;
           for (;;) {
             if (c.held === null) {
               if (c.done) break;
-              const row = new Out();
               try {
                 const r = c.rows.next();
                 if (r.done) { c.done = true; break; }
-                for (const x of r.value) encodeCell(row, x);
+                c.held = r.value;
+                c.size = rowSize(r.value);
               } catch (e) {
                 c.error = String(e?.message ?? e);
                 if (n === 0) { hold(c.error); return -2; }
                 break;
               }
-              c.held = row.done();
             }
             if (n === rowCap) break;
-            if (body.n + c.held.length > byteCap) { cut = c.held.length; break; }
-            body.raw(c.held);
+            if (bytes + c.size > byteCap) { cut = c.size; break; }
+            page.push(c.held);
+            bytes += c.size;
             c.held = null;
             n++;
           }
-          return hold(new Out(13 + body.n).u8(c.done && c.held === null ? 1 : 0).u32(cut).u32(c.columns).u32(n).raw(body.done()).done());
+          const o = writeRows(new Out(64 + bytes), c.columns, page, true);
+          return hold(o.u8(c.done && c.held === null ? 1 : 0).u32(cut).done());
         } catch (e) { hold(String(e?.message ?? e)); return -2; }
       },
       // Rows read, then rows written.

@@ -25,8 +25,9 @@ object. Thanks to Rafał Krzyważnia ([@ribelo](https://github.com/ribelo)) for 
 - **SQL cursors** ([#4](https://github.com/matthewp/artery/pull/4)). For results too big to read
   at once, `sql_open(query, params) -> artery.SqlCursor` runs the statement, and each
   `sql_next(cursor, max_rows, max_bytes) -> artery.SqlPage` steps it only as far as the page
-  needs. A page has `rows`, `done`, and `truncated_bytes` / `next_row_bytes` for a row that didn't
-  fit (the next call starts with it). `sql_close(cursor) -> artery.SqlStats` answers rows read and
+  needs. A page has `rows`, an `artery.Rows` like `rows()` and D1 results give (so
+  `page.rows.all()` fills `@derive(artery.FromRow)` structs), `done`, and `truncated_bytes` /
+  `next_row_bytes` for a row that didn't fit (the next call starts with it). `sql_close(cursor) -> artery.SqlStats` answers rows read and
   written; a cursor left open is closed when the call ends. `artery.row_size(row)` is how
   `max_bytes` counts.
 
@@ -34,7 +35,8 @@ object. Thanks to Rafał Krzyważnia ([@ribelo](https://github.com/ribelo)) for 
   let c = book.sql_open("SELECT name, balance FROM accounts", [])?
   while true {
       let page = book.sql_next(c, 500, 65536)?
-      for row in page.rows { .. }
+      let accounts: Vec<Account> = page.rows.all()?
+      ..
       if page.done { break }
   }
   let _ = book.sql_close(c)?
@@ -46,6 +48,7 @@ object. Thanks to Rafał Krzyważnia ([@ribelo](https://github.com/ribelo)) for 
   other. `artery.StorageControl.rolled_back(obj)` says whether it called `rollback()`,
   `.open_cursors(obj)` counts cursors left open, and `.set_database_size(obj, bytes)` sets what
   `database_size` answers. Cursors page through the rows set with `.answer_sql`.
+- `artery.Rows` compare with `==`: equal when they have the same columns and values.
 - An object operation can no longer be named `is_atomic`: the derive now writes
   `Room.is_atomic`, and the compiler says so.
 

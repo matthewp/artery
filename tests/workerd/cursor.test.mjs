@@ -79,6 +79,18 @@ test("values arrive as they are", async () => {
   assert.equal((await o.probe("SELECT hex(b) AS h FROM blobs"))[0].h, Buffer.from(bytes).toString("hex").toUpperCase());
 });
 
+test("a page's rows map onto structs", async () => {
+  const o = await fresh("structs");
+  await o.call("run", "CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT, tag TEXT)");
+  await o.call("run", "INSERT INTO notes VALUES (1, 'hi', NULL), (2, 'é', 'x'), (3, '', 'y')");
+  assert.deepEqual(await o.call("notes", "SELECT id, body, tag FROM notes ORDER BY id", 2), {
+    pages: 2,
+    notes: [{ id: 1, body: "hi", tag: null }, { id: 2, body: "é", tag: "x" }, { id: 3, body: "", tag: "y" }],
+  });
+  await assert.rejects(o.call("notes", "SELECT id, body FROM notes", 2), /no column `tag`/);
+  await assert.rejects(o.call("notes", "SELECT body AS id, body, tag FROM notes", 2), /column `id` is text/);
+});
+
 test("column names without rows, and rows_written", async () => {
   const o = await fresh("columns");
   assert.deepEqual((await o.call("walk", "SELECT _rowid_, x AS y FROM t LIMIT 0", 1, 1, 9)).columns, ["rowid", "y"]);

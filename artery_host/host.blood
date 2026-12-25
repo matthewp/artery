@@ -294,8 +294,7 @@ pub layer artery.Storage.Live: artery.Storage needs { artery.host.Sys } {
     fn sql_next(obj: artery.Durable, cursor: artery.SqlCursor, max_rows: u64, max_bytes: u64) -> artery.SqlPage fails { artery.BindingError } {
         let n: i32 = artery.host.Sys.st_cursor_next(who(obj), small(cursor.id), small(max_rows), small(max_bytes))
         if n < 0 { fail failed(obj.binding, n) }
-        let bytes: Vec<u8> = taken_bytes(n)
-        try { artery.decode_sql_page(bytes)? } catch { std.Malformed { .. } => fail malformed(obj.binding) }
+        try { artery.decode_sql_page(taken_bytes(n))? } catch { std.Malformed { .. } => fail malformed(obj.binding) }
     }
     fn sql_close(obj: artery.Durable, cursor: artery.SqlCursor) -> artery.SqlStats fails { artery.BindingError } {
         let n: i32 = artery.host.Sys.st_cursor_close(who(obj), small(cursor.id))

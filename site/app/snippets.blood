@@ -118,7 +118,14 @@ pub layer chat.Room.Live: chat.Room needs { artery.Storage, artery.Sockets } {
 }
 
 priv fn s_ledger_object() -> site.Snippet {
-    site.Snippet { file: "samples/ledger.blood", src: r##"@derive(artery.DurableObject) @artery.binding("LEDGERS")
+    site.Snippet { file: "samples/ledger.blood", src: r##"/// An exported row: one field per column (`artery.FromRow`).
+@derive(artery.FromRow)
+pub struct ledger.Account {
+    pub name: str
+    pub balance: i64
+}
+
+@derive(artery.DurableObject) @artery.binding("LEDGERS")
 pub service ledger.Book {
     fn init(book: artery.Durable) fails { artery.BindingError };
     /// Both accounts change, or neither does.
@@ -165,11 +172,8 @@ priv fn s_ledger_export() -> site.Snippet {
         let c = book.sql_open("SELECT name, balance FROM accounts ORDER BY name", [])?
         while true {
             let page = book.sql_next(c, 500, 65536)?
-            for row in page.rows {
-                if row[0] is artery.Value.Text { value: name } && row[1] is artery.Value.Int { value: balance } {
-                    lines.push("$name,$balance")
-                }
-            }
+            let accounts: Vec<ledger.Account> = page.rows.all()?
+            for a in accounts { lines.push("${a.name},${a.balance}") }
             if page.done { break }
             if page.rows.len() == 0 {
                 fail artery.BindingError { binding: book.binding.clone(), reason: "a row over 64 KB" }

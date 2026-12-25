@@ -25,6 +25,18 @@ pub struct artery.Rows {
     pub cells: Vec<u64> = []
 }
 
+/// Two results are equal when they have the same columns and the same values, however their
+/// bytes are laid out.
+impl std.Eq for artery.Rows {
+    fn eq(a: Self, b: Self) -> bool {
+        if a.columns != b.columns || a.len() != b.len() { return false }
+        for i in 0..a.len() {
+            for c in 0..a.columns.len() { if a.value_at(i, c) != b.value_at(i, c) { return false } }
+        }
+        true
+    }
+}
+
 /// How many rows.
 pub fn artery.Rows.len(r: artery.Rows) -> u64 {
     if r.columns.len() == 0 { 0 } else { r.cells.len() / (2 * r.columns.len()) }

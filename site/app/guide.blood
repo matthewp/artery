@@ -282,11 +282,11 @@ pub struct site.BindingsTopic {
     <p><code>sql</code> and <code>rows</code> bring the whole result into the module at once. For a result that may be big, <code>sql_open(query, params)</code> runs the statement and answers an <code>artery.SqlCursor</code>, with the result's <code>column_names</code>, and each <code>sql_next(cursor, max_rows, max_bytes)</code> answers the next page of it, an <code>artery.SqlPage</code>:</p>
     {export}
     <ul>
-      <li>The rows wait in SQLite: each <code>sql_next</code> steps the statement only as far as the page needs. A page's <code>rows</code> are lists of <code>artery.Value</code> in column order, and <code>done</code> says no rows are left after them.</li>
+      <li>The rows wait in SQLite: each <code>sql_next</code> steps the statement only as far as the page needs. A page's <code>rows</code> are an <code>artery.Rows</code> under the cursor's column names, as <code>rows</code> and D1 give: map them onto a <code>@derive(artery.FromRow)</code> struct with <code>page.rows.all()</code>, as above, or read them by column (<code>page.rows.text(i, "name")</code>). <code>done</code> says no rows are left after them.</li>
       <li><code>truncated_bytes</code> says the page ended because the next row didn't fit in <code>max_bytes</code>. That row isn't lost: the next <code>sql_next</code> starts with it. A page with no rows and <code>truncated_bytes</code> means the row is bigger than <code>max_bytes</code> by itself; <code>next_row_bytes</code> is its size, so only a bigger <code>max_bytes</code> gets past it.</li>
-      <li><code>max_bytes</code> counts a byte per value, 8 more for a number, and 4 more plus its UTF-8 bytes for text or a blob. <code>artery.row_size(row)</code> counts the same way.</li>
+      <li><code>max_bytes</code> counts a byte per value, 8 more for a number, and 4 more plus its UTF-8 bytes for text or a blob. <code>artery.row_size(values)</code> counts the same way.</li>
       <li><code>sql_close(cursor)</code> ends the statement, read to its end or not, and answers an <code>artery.SqlStats</code>: <code>rows_read</code> and <code>rows_written</code>, as SQLite counts them. A cursor lasts at most until the call ends, which closes it if the operation didn't. One whose statement writes rows (<code>INSERT .. RETURNING</code>) has to be read to its end or closed before anything that waits.</li>
-      <li>Integers beyond 2^53 arrive as the <code>Real</code> they were rounded to; <code>CAST(id AS TEXT)</code> keeps every digit.</li>
+      <li>Integers beyond 2^53 arrive as the <code>Real</code> they were rounded to, which an <code>i64</code> field refuses; <code>CAST(id AS TEXT)</code> into a <code>str</code> field keeps every digit.</li>
     </ul>
 
     <h2>Size and erasing</h2>

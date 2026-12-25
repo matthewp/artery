@@ -1,13 +1,22 @@
 /// Reading a Durable Object's SQL a page at a time, when `artery.Storage.sql` would bring too much
 /// into the module at once:
 ///
+///     @derive(artery.FromRow)
+///     pub struct Message { id: i64, body: str }
+///
 ///     let c = room.sql_open("SELECT id, body FROM messages", [])?
 ///     while true {
 ///         let page = room.sql_next(c, 500, 1048576)?
-///         for row in page.rows { .. row[0], row[1] .. }
-///         if page.done || page.truncated_bytes { break }
+///         let msgs: Vec<Message> = page.rows.all()?
+///         ..
+///         if page.done { break }
+///         // No rows: the next one is over 1 MB by itself (`page.next_row_bytes`).
+///         if page.rows.len() == 0 { .. }
 ///     }
 ///     let stats = room.sql_close(c)?
+///
+/// A page's rows are an `artery.Rows`, as `rows` and D1 give: read them by column
+/// (`page.rows.text(i, "body")`) or as structs.
 ///
 /// The rows wait in SQLite: each `sql_next` steps the statement only as far as the page needs
 /// (and a row or two more, to know whether there is one). A statement that fails on a later row
@@ -23,14 +32,14 @@ pub struct artery.SqlCursor {
     pub column_names: Vec<str>
 }
 
-/// Some of a cursor's rows, each its values in column order.
+/// Some of a cursor's rows, under the cursor's column names.
 ///
 /// Integers arrive as `Int` up to 2^53. The runtime rounds larger ones to a double before Artery
 /// sees them, so they arrive as the `Real` they became (`CAST(id AS TEXT)` keeps every digit).
 /// A stored infinity is a `Real` too: see `artery.Value.is_finite`.
 @derive(Eq)
 pub struct artery.SqlPage {
-    pub rows: Vec<Vec<artery.Value>>
+    pub rows: artery.Rows
     /// No rows are left after these.
     pub done: bool
     /// The page ended because the next row didn't fit in `max_bytes`. That row isn't lost: the
@@ -84,20 +93,16 @@ pub fn artery.decode_sql_cursor(b: [u8]) -> artery.SqlCursor fails { std.Malform
     artery.SqlCursor { id, column_names }
 }
 
-/// A page: done (u8), the held-back row's size, column count, row count (u32 each), then the
-/// values row by row.
-pub fn artery.decode_sql_page(b: [u8]) -> artery.SqlPage fails { std.Malformed } {
-    let at: u64 = 0
+/// A page: its rows (`artery.rows_from_wire`'s format), then done (u8) and the held-back row's
+/// size (u32). The trailer comes last so the rows are read from `b` where they are.
+pub fn artery.decode_sql_page(move b: Vec<u8>) -> artery.SqlPage fails { std.Malformed } {
+    if b.len() < 5 { fail std.Malformed { at: 0 } }
+    let end: u64 = b.len() - 5
+    let at: u64 = end
     let done: bool = rd_u8(b, mut at)? == 1
     let next_row_bytes: u64 = artery.wire_u32(b, mut at)?
-    let ncols: u64 = artery.wire_u32(b, mut at)?
-    let nrows: u64 = artery.wire_u32(b, mut at)?
-    let rows: Vec<Vec<artery.Value>> = []
-    for _ in 0..nrows {
-        let row: Vec<artery.Value> = []
-        for _ in 0..ncols { row.push(rd_value(b, mut at)?) }
-        rows.push(row)
-    }
+    b.truncate(end)
+    let rows: artery.Rows = artery.rows_from_wire(b)?
     artery.SqlPage { rows, done, truncated_bytes: next_row_bytes > 0, next_row_bytes }
 }
 
@@ -146,5 +151,6 @@ priv fn mem_page(c: MemCursor, max_rows: u64, max_bytes: u64) -> (artery.SqlPage
         bytes += size
         at += 1
     }
-    (artery.SqlPage { rows, done: at == c.rows.len(), truncated_bytes: cut > 0, next_row_bytes: cut }, at)
+    let page = artery.SqlPage { rows: artery.Rows.of(c.column_names, rows), done: at == c.rows.len(), truncated_bytes: cut > 0, next_row_bytes: cut }
+    (page, at)
 }

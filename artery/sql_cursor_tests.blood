@@ -15,10 +15,12 @@ test "a cursor pages through its rows, by count and by size" {
         let c = o.sql_open("SELECT", [int(7)])?
         assert c.column_names == cols && artery.StorageControl.open_cursors(o) == 1
         // Rows take 15, 16 and 24 bytes.
-        assert o.sql_next(c, 1, 1000)? == artery.SqlPage { rows: [[int(1), words("a")]], done: false, truncated_bytes: false, next_row_bytes: 0 }
-        assert o.sql_next(c, 9, 20)? == artery.SqlPage { rows: [[int(2), words("bb")]], done: false, truncated_bytes: true, next_row_bytes: 24 }
-        assert o.sql_next(c, 9, 23)? == artery.SqlPage { rows: [], done: false, truncated_bytes: true, next_row_bytes: 24 }
-        assert o.sql_next(c, 1, 24)? == artery.SqlPage { rows: [[int(3), words("0123456789")]], done: true, truncated_bytes: false, next_row_bytes: 0 }
+        assert o.sql_next(c, 1, 1000)? == artery.SqlPage { rows: artery.Rows.of(cols, [[int(1), words("a")]]), done: false, truncated_bytes: false, next_row_bytes: 0 }
+        assert o.sql_next(c, 9, 20)? == artery.SqlPage { rows: artery.Rows.of(cols, [[int(2), words("bb")]]), done: false, truncated_bytes: true, next_row_bytes: 24 }
+        let stuck = o.sql_next(c, 9, 23)?
+        assert stuck == artery.SqlPage { rows: artery.Rows.of(cols, []), done: false, truncated_bytes: true, next_row_bytes: 24 }
+        assert stuck.rows.columns == cols && stuck.rows.len() == 0
+        assert o.sql_next(c, 1, 24)? == artery.SqlPage { rows: artery.Rows.of(cols, [[int(3), words("0123456789")]]), done: true, truncated_bytes: false, next_row_bytes: 0 }
         assert o.sql_next(c, 1, 24)?.rows.len() == 0
         assert o.sql_close(c)?.rows_read == 3 && o.sql_close(c)?.rows_read == 3
         assert artery.StorageControl.open_cursors(o) == 0
@@ -40,22 +42,54 @@ test "a cursor answers only its own object, and refuses a cap of 0" {
     }
 }
 
+@derive(artery.FromRow)
+priv struct CsNote { id: i64, text: str }
+
+test "a page's rows read by column and as structs" {
+    provide { artery.Testing } {
+        let o = artery.durable_named("ROOMS", "lobby")
+        let cols: Vec<str> = ["id", "text"]
+        artery.StorageControl.answer_sql("SELECT", [
+            artery.Row.of(cols, [int(1), words("a")]),
+            artery.Row.of(cols, [int(2), words("bb")]),
+            artery.Row.of(cols, [int(3), words("ccc")]),
+        ])
+        let c = o.sql_open("SELECT", [])?
+        let page = o.sql_next(c, 2, 1000)?
+        assert page.rows.len() == 2 && page.rows.text(1, "text") == "bb" && page.rows.int(0, "id") == 1
+        let notes: Vec<CsNote> = page.rows.all()?
+        assert notes.len() == 2 && notes[0].id == 1 && notes[1].text == "bb"
+        let rest: Option<CsNote> = o.sql_next(c, 2, 1000)?.rows.first()?
+        assert rest is .Some(n) && n.id == 3 && n.text == "ccc"
+        let _ = o.sql_close(c)?
+        // Equal rows are equal however they were built; other columns or values aren't.
+        assert artery.Rows.of(cols, [[int(1), words("a")]]) == artery.Rows.from([artery.Row.of(cols, [int(1), words("a")])])
+        assert artery.Rows.of(cols, [[int(1), words("a")]]) != artery.Rows.of(cols, [[int(1), words("b")]])
+        assert artery.Rows.of(cols, []) != artery.Rows.of(["id"], [])
+    }
+}
+
 test "a page decodes from the host's bytes, a blob and an infinity included" {
-    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    let b: Vec<u8> = artery.encode_rows(["b", "r"], [artery.Value.Blob { value: [0, 255] }, artery.Value.Real { value: std.f64.from_bits(0x7ff0000000000000) }])
     b.push_byte(0)
     b.push_u32_le(77)
-    b.push_u32_le(2)
-    b.push_u32_le(1)
-    b.push_byte(4)
-    b.push_u32_le(2)
-    b.push_byte(0)
-    b.push_byte(255)
-    b.push_byte(2)
-    b.push_u64_le(0x7ff0000000000000)
-    let p = artery.decode_sql_page(b.view_of())?
+    let p = artery.decode_sql_page(b)?
     assert !p.done && p.truncated_bytes && p.next_row_bytes == 77 && p.rows.len() == 1
-    assert p.rows[0][0] == artery.Value.Blob { value: [0, 255] }
-    assert !p.rows[0][1].is_finite() && artery.Value.Real { value: 1.5 }.is_finite() && int(1).is_finite()
+    assert p.rows.columns == ["b", "r"]
+    assert p.rows.value_at(0, 0) == artery.Value.Blob { value: [0, 255] }
+    assert !p.rows.value_at(0, 1).is_finite() && artery.Value.Real { value: 1.5 }.is_finite() && int(1).is_finite()
     assert !artery.Value.Real { value: std.f64.from_bits(0x7ff8000000000000) }.is_finite()
-    assert artery.row_size(p.rows[0]) == 16
+    assert artery.row_size(p.rows.row(0).values) == 16
+    let last: Vec<u8> = artery.encode_rows(["n"], [])
+    last.push_byte(1)
+    last.push_u32_le(0)
+    let q = artery.decode_sql_page(last)?
+    assert q.done && !q.truncated_bytes && q.rows.len() == 0 && q.rows.columns == ["n"]
+    let short: bool = try { let _ = artery.decode_sql_page([1, 0, 0])?; false } catch { std.Malformed { .. } => true }
+    let torn: Vec<u8> = artery.encode_rows(["n"], [int(5)])
+    torn.truncate(torn.len() - 1)
+    torn.push_byte(1)
+    torn.push_u32_le(0)
+    let bad: bool = try { let _ = artery.decode_sql_page(torn)?; false } catch { std.Malformed { .. } => true }
+    assert short && bad
 }
