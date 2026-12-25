@@ -23,6 +23,16 @@ for (const compatibilityDate of ["2026-12-01", "2026-01-01"]) {
     assert.deepEqual(await o.call("look"), ["v", "alarm"]);
   });
 
+  test(`${compatibilityDate}: init runs again after delete_all, before the next event`, async () => {
+    const o = wk.object("Wipe", "init");
+    assert.deepEqual(await o.call("note", "a"), [1, 1]);
+    assert.deepEqual(await o.call("note", "b"), [2, 1]);
+    await o.call("clear");
+    // init's table went with the rest; it is there again, made by a second run of init.
+    assert.deepEqual(await o.call("note", "c"), [1, 1]);
+    assert.deepEqual(await o.call("note", "d"), [2, 1]);
+  });
+
   test(`${compatibilityDate}: in an atomic operation it is refused, and nothing is lost`, async () => {
     const o = wk.object("Wipe", "atomic");
     await o.call("fill", 60_000);

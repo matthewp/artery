@@ -202,7 +202,8 @@ pub service artery.Storage {
     /// Ends the statement, read to its end or not. Closing twice answers the same counts.
     fn sql_close(obj: artery.Durable, cursor: artery.SqlCursor) -> artery.SqlStats fails { artery.BindingError };
     /// Erases everything the object stores: SQL tables, keys and the alarm. It waits, so not in
-    /// an `@artery.atomic` operation.
+    /// an `@artery.atomic` operation. The object's `init` runs again before its next event, to
+    /// make again what it makes.
     fn delete_all(obj: artery.Durable) fails { artery.BindingError };
     /// The alarm, at `at_ms` (milliseconds since the epoch), replacing any other.
     fn set_alarm(obj: artery.Durable, at_ms: u64) fails { artery.BindingError };

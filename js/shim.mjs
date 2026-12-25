@@ -793,7 +793,8 @@ export function blood(module, options = {}) {
     return false;
   }
 
-  // Objects emptied by delete_all, whose artery_meta table (their name) went with the rest.
+  // Objects emptied by delete_all, whose artery_meta table (their name) and whatever their init
+  // made went with the rest (see arteryWiped).
   const wiped = new WeakSet();
 
   // Each request served gets a handle, the number its artery.Request looks headers up by.
@@ -1074,6 +1075,12 @@ export function blood(module, options = {}) {
   function remembered(st) {
     try { return st.sql.exec("SELECT v FROM artery_meta WHERE k = 'name'").raw().next().value?.[0]; } catch { return undefined; }
   }
+  function remember(st, name) {
+    try {
+      st.sql.exec("CREATE TABLE IF NOT EXISTS artery_meta (k TEXT PRIMARY KEY, v TEXT)");
+      st.sql.exec("INSERT OR IGNORE INTO artery_meta (k, v) VALUES ('name', ?)", name);
+    } catch {}
+  }
   // Whether each class has an `init` operation: unknown until its first object starts.
   const hasInit = new Map();
   const NO_INIT = "no operation `init`";
@@ -1098,21 +1105,26 @@ export function blood(module, options = {}) {
         this.arteryStarted = started.then(() => { this.arteryStarted = STARTED; }, (e) => { this.arteryStarted = null; throw e; });
         return this.arteryStarted;
       }
+      // After delete_all, before the next event: what `init` made went with everything else, so
+      // the object starts again (init runs once more), and so did artery_meta, so the name is
+      // written again where the runtime doesn't know it.
+      arteryWiped() {
+        if (!wiped.delete(this.ctx)) return;
+        this.arteryStarted = null;
+        if (!this.ctx.id.name && this.arteryName) remember(this.ctx.storage, this.arteryName);
+      }
       async artery(op, args, name) {
-        if (wiped.delete(this.ctx)) this.arteryName = undefined;
+        this.arteryWiped();
         let known = this.ctx.id.name ?? this.arteryName;
         if (name && !known) {
           this.arteryName = known = name;
-          try {
-            const st = this.ctx.storage;
-            st.sql.exec("CREATE TABLE IF NOT EXISTS artery_meta (k TEXT PRIMARY KEY, v TEXT)");
-            st.sql.exec("INSERT OR IGNORE INTO artery_meta (k, v) VALUES ('name', ?)", name);
-          } catch {}
+          remember(this.ctx.storage, name);
         }
         try { if (this.arteryStarted !== STARTED) await this.arteryReady(name || known || ""); } catch (e) { return [false, String(e?.message ?? e)]; }
         return object(this.ctx, this.env, binding, name || known || "", op, args);
       }
       async alarm() {
+        this.arteryWiped();
         const name = this.ctx.id.name ?? this.arteryName ?? remembered(this.ctx.storage) ?? "";
         if (this.arteryStarted !== STARTED) await this.arteryReady(name);
         const [ok, out] = await object(this.ctx, this.env, binding, name, "alarm", "");
@@ -1126,6 +1138,7 @@ export function blood(module, options = {}) {
         if ((request.headers.get("upgrade") ?? "").toLowerCase() !== "websocket") {
           return new Response("Upgrade Required\n", { status: 426 });
         }
+        this.arteryWiped();
         const name = decodeURIComponent(request.headers.get("x-artery-name") ?? "") || (this.ctx.id.name ?? "");
         try { if (this.arteryStarted !== STARTED) await this.arteryReady(name); } catch (e) {
           console.error(`artery: ${e?.message ?? e}`);
@@ -1153,6 +1166,7 @@ export function blood(module, options = {}) {
         await this.socketEvent(a.name ?? "", "on_close", [{ id: a.sid }, 1006, "error"]);
       }
       async socketEvent(name, op, args) {
+        this.arteryWiped();
         try { if (this.arteryStarted !== STARTED) await this.arteryReady(name); } catch (e) { console.error(`artery: ${e?.message ?? e}; ${op} didn't run`); return; }
         const [ok, out] = await object(this.ctx, this.env, binding, name, op, args.map((x) => JSON.stringify(x)).join("\n"));
         if (!ok && out !== `no operation \`${op}\``) console.error(`artery: ${binding} ${op}: ${out}`);

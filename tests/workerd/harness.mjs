@@ -31,6 +31,8 @@ export const sabotages = {
   "no-byte-cap": [["if (body.n + c.held.length > byteCap)", "if (false)"]],
   "keep-alarm": [["await st.deleteAlarm();", ""]],
   "keep-data": [["await st.deleteAll();", ""]],
+  // After delete_all the object carries on as started: init doesn't run again.
+  "no-restart": [["this.arteryStarted = null;\n        if (!this.ctx.id.name", "if (!this.ctx.id.name"]],
   // The object's name isn't known to the runtime (ctx.id.name), as in older ones.
   "no-id-name": [["this.ctx.id.name", "undefined"]],
 };
