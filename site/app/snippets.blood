@@ -24,6 +24,20 @@ pub struct HelloPage {
 }"## }
 }
 
+priv fn s_hello_service() -> site.Snippet {
+    site.Snippet { file: "samples/hello.blood", src: r##"@derive(artery.Routes)
+pub service hello.App {
+    @artery.get("/hello/{name}")
+    fn hello(name: str) -> HelloPage
+
+    @artery.get("/notes/{id}")
+    fn note(id: u64) -> str
+
+    @artery.get("/search")
+    fn search(@artery.from(query) q: str, @artery.from(query) page: Option<u64>) -> str
+}"## }
+}
+
 priv fn s_hello_routes() -> site.Snippet {
     site.Snippet { file: "samples/hello.blood", src: r##"@derive(artery.Routes)
 pub service hello.App {
@@ -397,5 +411,5 @@ test "notes: a form post saves to KV" {
 
 /// Every snippet, for the tests.
 pub fn site.all_snippets() -> Vec<site.Snippet> {
-    [s_hello_template(), s_hello_routes(), s_notes_kv(), s_notes_test(), s_room_object(), s_room_routes(), s_ledger_object(), s_ledger_ops(), s_ledger_export(), s_pages_layout(), s_pages_parts(), s_pages_page(), s_pages_builder(), s_params_routes(), s_params_fail(), s_edge_layer(), s_notes_service(), s_store_services(), s_store_layer(), s_store_test(), s_tests_form()]
+    [s_hello_template(), s_hello_service(), s_hello_routes(), s_notes_kv(), s_notes_test(), s_room_object(), s_room_routes(), s_ledger_object(), s_ledger_ops(), s_ledger_export(), s_pages_layout(), s_pages_parts(), s_pages_page(), s_pages_builder(), s_params_routes(), s_params_fail(), s_edge_layer(), s_notes_service(), s_store_services(), s_store_layer(), s_store_test(), s_tests_form()]
 }
