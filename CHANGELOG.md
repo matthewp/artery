@@ -4,10 +4,15 @@ What changed in each release of [`artery-workers`](https://www.npmjs.com/package
 newest first. Artery is pre-alpha: until 1.0, any 0.x release may change the API. The same notes
 are on the site's [Releases](https://artery.matthew-51c.workers.dev/releases) page.
 
-## Unreleased
+## 0.3.0 (2026-12-25)
 
 More for Durable Object storage: transactions, results read a page at a time, and erasing an
 object. Thanks to Rafał Krzyważnia ([@ribelo](https://github.com/ribelo)) for all three.
+
+**Upgrading:** `npm install artery-workers@latest` (a `^0.2.0` range won't pick up 0.3), then
+`npx artery test` and `npx artery build` (or `deploy`). Apps must be built again: the module and
+the shim have to come from the same version. One rename may be needed: an object operation can
+no longer be named `is_atomic` (see the last item below).
 
 - **Atomic operations** ([#3](https://github.com/matthewp/artery/pull/3)). `@artery.atomic` on an
   operation makes the whole call one SQLite transaction: what it writes (SQL and keys) is kept if

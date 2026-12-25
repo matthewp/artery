@@ -44,6 +44,7 @@ test "the pages render" {
         assert get("/guide").text_body().contains("<a href=\"/reference\">Reference</a>")
         let releases = get("/releases")
         assert is_page(releases, 200, "Releases · Artery")
+        assert releases.text_body().contains("<h2 id=\"v0.3.0\">0.3.0 <span class=\"badge\">2026-12-25</span></h2>")
         assert releases.text_body().contains("<h2 id=\"v0.2.0\">0.2.0 <span class=\"badge\">2026-12-25</span></h2>")
         assert releases.text_body().contains("<h2 id=\"v0.1.0\">0.1.0 <span class=\"badge\">2026-12-23</span></h2>")
         assert get("/").text_body().contains("<a href=\"/releases\">Releases</a>")

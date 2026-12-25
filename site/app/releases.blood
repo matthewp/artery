@@ -8,6 +8,16 @@ namespace site
     <p class="lede">What changed in each version of <code>artery-workers</code>, newest first.</p>
     <p>Artery is pre-alpha: until 1.0, any 0.x release may change the API. To upgrade an app, see <a href="/start#upgrading">Upgrading</a>. Every version is on <a href="https://www.npmjs.com/package/artery-workers?activeTab=versions">npm</a>, and the full list of changes is in <a href="https://github.com/matthewp/artery/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 
+    <h2 id="v0.3.0">0.3.0 <span class="badge">2026-12-25</span></h2>
+    <p>More for Durable Object storage: transactions, results read a page at a time, and erasing an object. Thanks to Rafał Krzyważnia (<a href="https://github.com/ribelo">@ribelo</a>) for all three.</p>
+    <p><strong>Upgrading:</strong> run <code>npm install artery-workers@latest</code> (a <code>^0.2.0</code> range won't pick up 0.3), then <code>npx artery test</code> and build or deploy again: the module and the shim have to come from the same version. An object operation can no longer be named <code>is_atomic</code>; rename it if you had one.</p>
+    <ul>
+      <li><strong>Atomic operations.</strong> <code>@artery.atomic</code> on an operation makes the whole call one SQLite transaction: what it writes (SQL and keys) is kept if it answers, and undone if it fails or traps. <code>book.rollback()</code> undoes it all and still answers, for a dry run. An atomic operation can't wait on anything (KV, D1, R2, fetch, alarms, other objects). See <a href="/guide">Transactions in the guide</a>.</li>
+      <li><strong>SQL cursors.</strong> For results too big to read at once, <code>sql_open(query, params)</code> runs the statement and each <code>sql_next(cursor, max_rows, max_bytes)</code> answers the next page, its <code>rows</code> an <code>artery.Rows</code> (so <code>page.rows.all()</code> fills <code>@derive(artery.FromRow)</code> structs). <code>sql_close(cursor)</code> answers rows read and written; a cursor left open is closed when the call ends.</li>
+      <li><strong><code>delete_all()</code></strong> erases everything an object stores: its SQL tables, keys and alarm. The object's <code>init</code> runs again before its next event. Also new: <code>database_size()</code>, the database's size in bytes.</li>
+      <li><strong>In tests</strong>, <code>artery.StorageControl</code> can say whether an operation rolled back, count cursors left open and set what <code>database_size</code> answers. <code>artery.Rows</code> compare with <code>==</code>.</li>
+    </ul>
+
     <h2 id="v0.2.0">0.2.0 <span class="badge">2026-12-25</span></h2>
     <p>Faster requests, typed database rows, a start-up hook for Durable Objects and cheaper broadcasts. Nothing in the 0.1 API was removed or renamed.</p>
     <p><strong>Upgrading:</strong> run <code>npm install artery-workers@latest</code> (a <code>^0.1.0</code> range won't pick up 0.2), then <code>npx artery test</code> and build or deploy again: the module and the shim have to come from the same version.</p>

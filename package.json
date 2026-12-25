@@ -1,6 +1,6 @@
 {
   "name": "artery-workers",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Cloudflare Workers in Blood: typed routes, compile-checked HTML templates, and KV, R2, D1 and Durable Objects as services",
   "keywords": [
     "cloudflare",
