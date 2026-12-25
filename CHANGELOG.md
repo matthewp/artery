@@ -4,6 +4,51 @@ What changed in each release of [`artery-workers`](https://www.npmjs.com/package
 newest first. Artery is pre-alpha: until 1.0, any 0.x release may change the API. The same notes
 are on the site's [Releases](https://artery.matthew-51c.workers.dev/releases) page.
 
+## Unreleased
+
+More for Durable Object storage: transactions, results read a page at a time, and erasing an
+object. Thanks to Rafał Krzyważnia ([@ribelo](https://github.com/ribelo)) for all three.
+
+- **Atomic operations** ([#3](https://github.com/matthewp/artery/pull/3)). `@artery.atomic` on an
+  operation makes the whole call one SQLite transaction: what it writes (SQL and keys) is kept if
+  it answers, and undone if it fails or traps. A SQL error it catches undoes only that statement.
+
+  ```blood
+  @artery.atomic
+  fn transfer(book: artery.Durable, from: str, to: str, amount: i64) fails { artery.BindingError };
+  ```
+
+  `book.rollback()` undoes everything the operation writes, and the call still answers (a dry
+  run). An atomic operation can't wait on anything: KV, D1, R2, fetch, alarms, `delete_all` and
+  calls to other objects fail the call, undone. `init` can be atomic too. Also new:
+  `book.database_size()`, the database's size in bytes.
+- **SQL cursors** ([#4](https://github.com/matthewp/artery/pull/4)). For results too big to read
+  at once, `sql_open(query, params) -> artery.SqlCursor` runs the statement, and each
+  `sql_next(cursor, max_rows, max_bytes) -> artery.SqlPage` steps it only as far as the page
+  needs. A page has `rows`, `done`, and `truncated_bytes` / `next_row_bytes` for a row that didn't
+  fit (the next call starts with it). `sql_close(cursor) -> artery.SqlStats` answers rows read and
+  written; a cursor left open is closed when the call ends. `artery.row_size(row)` is how
+  `max_bytes` counts.
+
+  ```blood
+  let c = book.sql_open("SELECT name, balance FROM accounts", [])?
+  while true {
+      let page = book.sql_next(c, 500, 65536)?
+      for row in page.rows { .. }
+      if page.done { break }
+  }
+  let _ = book.sql_close(c)?
+  ```
+- **`delete_all()`** ([#5](https://github.com/matthewp/artery/pull/5)) erases everything an
+  object stores: its SQL tables, keys and alarm. Not allowed in an atomic operation. The object's
+  `init` runs again before its next event.
+- **In tests**, `artery.Storage.Memory` has no transactions: an atomic operation runs like any
+  other. `artery.StorageControl.rolled_back(obj)` says whether it called `rollback()`,
+  `.open_cursors(obj)` counts cursors left open, and `.set_database_size(obj, bytes)` sets what
+  `database_size` answers. Cursors page through the rows set with `.answer_sql`.
+- An object operation can no longer be named `is_atomic`: the derive now writes
+  `Room.is_atomic`, and the compiler says so.
+
 ## 0.2.0 (2026-12-25)
 
 Faster requests, typed database rows, a start-up hook for Durable Objects and cheaper

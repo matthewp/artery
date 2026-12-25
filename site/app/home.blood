@@ -10,7 +10,7 @@ namespace site
       <li><strong>Templates checked when you compile.</strong> A misspelled field is a compile error, and every value is escaped for where it sits: text, attribute or URL.</li>
       <li><strong>Typed routes.</strong> Path segments, query strings, forms, headers, cookies and JSON bodies arrive as typed parameters. Bad input is a 400 before your code runs.</li>
       <li><strong>Bindings as services.</strong> Declare the operations you use; the Worker gets the real binding and your tests get memory.</li>
-      <li><strong>Durable Objects</strong> with SQLite storage, alarms and WebSockets, called through typed stubs.</li>
+      <li><strong>Durable Objects</strong> with SQLite storage, transactions, alarms and WebSockets, called through typed stubs.</li>
       <li><strong>One CLI.</strong> <code>artery new</code>, <code>test</code>, <code>dev</code> and <code>deploy</code>.</li>
     </ul>
     <div class="note"><p>Artery and Blood are both pre-alpha: expect things to change between versions.</p></div>

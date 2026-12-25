@@ -1,0 +1,71 @@
+/// A Durable Object per ledger: transfers that change two rows or neither, a dry run, an export
+/// read a page at a time, and closing the ledger.
+namespace ledger
+
+@derive(artery.DurableObject) @artery.binding("LEDGERS")
+pub service ledger.Book {
+    fn init(book: artery.Durable) fails { artery.BindingError };
+    /// Both accounts change, or neither does.
+    @artery.atomic
+    fn transfer(book: artery.Durable, from: str, to: str, amount: i64) fails { artery.BindingError };
+    /// What `from` would have left, without moving anything.
+    @artery.atomic
+    fn preview(book: artery.Durable, from: str, to: str, amount: i64) -> i64 fails { artery.BindingError };
+    fn export(book: artery.Durable) -> str fails { artery.BindingError };
+    fn close(book: artery.Durable) fails { artery.BindingError };
+}
+
+/// Moves `amount` and answers what `from` has left. Failing undoes both updates.
+priv fn shift(book: artery.Durable, from: str, to: str, amount: i64) -> i64 needs { artery.Storage } fails { artery.BindingError } {
+    let _ = book.exec("UPDATE accounts SET balance = balance - ? WHERE name = ?", [
+        artery.Value.Int { value: amount }, artery.Value.Text { value: from.clone() },
+    ])?
+    let paid = book.exec("UPDATE accounts SET balance = balance + ? WHERE name = ?", [
+        artery.Value.Int { value: amount }, artery.Value.Text { value: to.clone() },
+    ])?
+    let left = book.sql("SELECT balance FROM accounts WHERE name = ?", [artery.Value.Text { value: from.clone() }])?
+    if paid.changes == 0 || left.len() == 0 || left[0].int("balance") < 0 {
+        fail artery.BindingError { binding: book.binding.clone(), reason: "can't move $amount from $from to $to" }
+    }
+    left[0].int("balance")
+}
+
+pub layer ledger.Book.Live: ledger.Book needs { artery.Storage } {
+    fn init(book: artery.Durable) fails { artery.BindingError } {
+        let _ = book.exec("CREATE TABLE IF NOT EXISTS accounts (name TEXT PRIMARY KEY, balance INTEGER)", [])?
+    }
+
+    fn transfer(book: artery.Durable, from: str, to: str, amount: i64) fails { artery.BindingError } {
+        let _ = shift(book, from, to, amount)?
+    }
+
+    fn preview(book: artery.Durable, from: str, to: str, amount: i64) -> i64 fails { artery.BindingError } {
+        book.rollback()?
+        shift(book, from, to, amount)?
+    }
+
+    // The rows come from SQLite 500 at a time, however many accounts there are.
+    fn export(book: artery.Durable) -> str fails { artery.BindingError } {
+        let lines: Vec<str> = ["name,balance"]
+        let c = book.sql_open("SELECT name, balance FROM accounts ORDER BY name", [])?
+        while true {
+            let page = book.sql_next(c, 500, 65536)?
+            for row in page.rows {
+                if row[0] is artery.Value.Text { value: name } && row[1] is artery.Value.Int { value: balance } {
+                    lines.push("$name,$balance")
+                }
+            }
+            if page.done { break }
+            if page.rows.len() == 0 {
+                fail artery.BindingError { binding: book.binding.clone(), reason: "a row over 64 KB" }
+            }
+        }
+        let _ = book.sql_close(c)?
+        std.text.join(lines, "\n")
+    }
+
+    // Its table, keys and alarm; init makes the table again before the next call.
+    fn close(book: artery.Durable) fails { artery.BindingError } {
+        book.delete_all()?
+    }
+}

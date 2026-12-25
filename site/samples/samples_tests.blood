@@ -28,6 +28,31 @@ test "notes: a form post saves to KV" {
     }
 }
 
+test "ledger: atomic transfers, a dry run, a paged export and closing" {
+    provide { artery.Testing, ledger.Book.Live } {
+        let book = ledger.Book.named("family")
+        let balance = "SELECT balance FROM accounts WHERE name = ?"
+        let refused: bool = try { ledger.Book.transfer(book, "ada", "bob", 10)?; false } catch { artery.BindingError { .. } => true }
+        assert refused
+        artery.StorageControl.answer_sql(balance, [artery.Row.of(["balance"], [artery.Value.Int { value: 5 }])])
+        ledger.Book.transfer(book, "ada", "bob", 10)?
+        assert !artery.StorageControl.rolled_back(book)
+        assert ledger.Book.preview(book, "ada", "bob", 10)? == 5
+        assert artery.StorageControl.rolled_back(book)
+
+        artery.StorageControl.answer_sql("SELECT name, balance FROM accounts ORDER BY name", [
+            artery.Row.of(["name", "balance"], [artery.Value.Text { value: "ada" }, artery.Value.Int { value: 5 }]),
+            artery.Row.of(["name", "balance"], [artery.Value.Text { value: "bob" }, artery.Value.Int { value: 15 }]),
+        ])
+        assert ledger.Book.export(book)? == "name,balance\nada,5\nbob,15"
+        assert artery.StorageControl.open_cursors(book) == 0
+
+        book.put("owner", "ada")?
+        ledger.Book.close(book)?
+        assert book.get("owner")? == .None
+    }
+}
+
 test "room: posts go to the object's SQL, counts to its storage" {
     provide { artery.Testing, chat.Room.Live, chat.App.Live } {
         let res = chat.App.handle(form("/rooms/lobby", "who=ada&text=hello"))

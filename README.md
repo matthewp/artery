@@ -68,8 +68,9 @@ npx artery deploy    # build, then cf deploy
 The package is `artery-workers` on npm; its command is `artery`.
 
 Durable Objects are services too: each operation takes the object it runs on first, the Worker
-calls them through a typed stub, and inside the object `artery.Storage` (key-value, SQL, alarms)
-and `artery.Sockets` (hibernatable WebSockets) reach its own state. See `examples/chat`.
+calls them through a typed stub, and inside the object `artery.Storage` (key-value, SQL with
+transactions, alarms) and `artery.Sockets` (hibernatable WebSockets) reach its own state. See
+`examples/chat`.
 
 ```blood
 @derive(artery.DurableObject) @artery.binding("ROOMS")

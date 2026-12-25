@@ -12,7 +12,7 @@ pub fn site.topics() -> Vec<site.Topic> {
         site.Topic { slug: "templates", title: "Templates", blurb: "HTML checked when you compile, escaped for where each value goes." },
         site.Topic { slug: "routes", title: "Routes", blurb: "A service's operations as routes, with typed parameters from anywhere in the request." },
         site.Topic { slug: "bindings", title: "Bindings", blurb: "KV, R2, D1, variables and outgoing fetch, as services." },
-        site.Topic { slug: "objects", title: "Durable Objects", blurb: "Objects with SQLite storage, alarms and WebSockets." },
+        site.Topic { slug: "objects", title: "Durable Objects", blurb: "Objects with SQLite storage, transactions, alarms and WebSockets." },
         site.Topic { slug: "testing", title: "Testing", blurb: "The whole app, natively, with every binding in memory." },
     ]
 }
@@ -73,6 +73,9 @@ pub fn site.guide_topic(slug: str) -> Option<artery.Response> {
             object: site.blood(s_room_object()),
             routes: site.blood_bare(s_room_routes()),
             config: site.file("cloudflare.config.ts", OBJECT_CONFIG),
+            ledger: site.blood(s_ledger_object()),
+            ops: site.blood_bare(s_ledger_ops()),
+            export: site.blood_bare(s_ledger_export()),
         })
     } else if slug == "testing" {
         artery.render(site.TestingTopic {
@@ -257,11 +260,37 @@ pub struct site.BindingsTopic {
     <p>An object keeps its state in its own SQLite-backed storage, through two services (each operation is also a method on the <code>artery.Durable</code>):</p>
     <table>
       <tr><th>Service</th><th>Operations</th></tr>
-      <tr><td><code>artery.Storage</code></td><td><code>get</code>, <code>put</code>, <code>delete</code>, <code>list</code> (key-value); <code>rows</code> and <code>sql</code> (as for D1) and <code>exec</code>; <code>set_alarm</code>, <code>set_alarm_in</code>, <code>alarm_at</code>, <code>cancel_alarm</code></td></tr>
+      <tr><td><code>artery.Storage</code></td><td><code>get</code>, <code>put</code>, <code>delete</code>, <code>list</code> (key-value); <code>rows</code> and <code>sql</code> (as for D1) and <code>exec</code>; <code>sql_open</code>, <code>sql_next</code> and <code>sql_close</code> (a result a page at a time); <code>rollback</code>; <code>database_size</code> and <code>delete_all</code>; <code>set_alarm</code>, <code>set_alarm_in</code>, <code>alarm_at</code>, <code>cancel_alarm</code></td></tr>
       <tr><td><code>artery.Sockets</code></td><td><code>send</code>, <code>sockets</code>, <code>close</code>; <code>room.broadcast(text)</code> to every socket, <code>room.broadcast_except(socket, text)</code> to all but one, <code>room.broadcast_tagged(tag, text)</code> to the sockets with a tag</td></tr>
     </table>
     <p>Some operation names are reserved for what the runtime does with the object: <code>init(room)</code> once when the object starts, <code>alarm(room)</code> when an alarm fires, and <code>on_connect(room, socket)</code>, <code>on_message(room, socket, text)</code> and <code>on_close(room, socket, code, reason)</code> for WebSockets. A route answers <code>artery.websocket(Room.named(name))</code> to hand the connection to the object, which uses Cloudflare's hibernation API. <code>artery.websocket_tagged(Room.named(name), ["mods"])</code> does the same and tags the socket, for <code>broadcast_tagged</code> (up to 9 tags, each at most 256 bytes).</p>
     <p><code>init</code> is the place for <code>CREATE TABLE IF NOT EXISTS</code> and other setup. It runs before the first call, alarm or WebSocket event each time the object starts (the first time, and after it was evicted or hibernated), and nothing else reaches the object until it's done. If it fails, so does the event that started it, and the next one runs it again.</p>
+
+    <h2>Transactions</h2>
+    <p>Each statement an object runs stands on its own: if a call fails halfway, what it wrote before stays. <code>@artery.atomic</code> on an operation makes the whole call one SQLite transaction, so it keeps all of its writes or none:</p>
+    {ledger}
+    {ops}
+    <ul>
+      <li>What an atomic operation writes, to SQL and to keys, is kept if it answers, and undone if it fails or traps. Above, a transfer that would overdraw <code>from</code>, or names an account that isn't there, fails, and neither update happens.</li>
+      <li>A SQL error the operation catches undoes only that statement.</li>
+      <li><code>book.rollback()</code> undoes everything the operation writes, before it and after it, once the call ends, and the call still answers: <code>preview</code> above is a dry run. Outside an atomic operation, <code>rollback</code> fails.</li>
+      <li>An atomic operation can't wait on anything: KV, D1, R2, fetch, alarms, <code>delete_all</code> and calls to other objects make the call fail, undone. WebSocket messages it sent aren't taken back.</li>
+      <li><code>init</code> can be atomic too: then the object starts with all of it or none.</li>
+    </ul>
+
+    <h2>Big results</h2>
+    <p><code>sql</code> and <code>rows</code> bring the whole result into the module at once. For a result that may be big, <code>sql_open(query, params)</code> runs the statement and answers an <code>artery.SqlCursor</code>, with the result's <code>column_names</code>, and each <code>sql_next(cursor, max_rows, max_bytes)</code> answers the next page of it, an <code>artery.SqlPage</code>:</p>
+    {export}
+    <ul>
+      <li>The rows wait in SQLite: each <code>sql_next</code> steps the statement only as far as the page needs. A page's <code>rows</code> are lists of <code>artery.Value</code> in column order, and <code>done</code> says no rows are left after them.</li>
+      <li><code>truncated_bytes</code> says the page ended because the next row didn't fit in <code>max_bytes</code>. That row isn't lost: the next <code>sql_next</code> starts with it. A page with no rows and <code>truncated_bytes</code> means the row is bigger than <code>max_bytes</code> by itself; <code>next_row_bytes</code> is its size, so only a bigger <code>max_bytes</code> gets past it.</li>
+      <li><code>max_bytes</code> counts a byte per value, 8 more for a number, and 4 more plus its UTF-8 bytes for text or a blob. <code>artery.row_size(row)</code> counts the same way.</li>
+      <li><code>sql_close(cursor)</code> ends the statement, read to its end or not, and answers an <code>artery.SqlStats</code>: <code>rows_read</code> and <code>rows_written</code>, as SQLite counts them. A cursor lasts at most until the call ends, which closes it if the operation didn't. One whose statement writes rows (<code>INSERT .. RETURNING</code>) has to be read to its end or closed before anything that waits.</li>
+      <li>Integers beyond 2^53 arrive as the <code>Real</code> they were rounded to; <code>CAST(id AS TEXT)</code> keeps every digit.</li>
+    </ul>
+
+    <h2>Size and erasing</h2>
+    <p><code>book.database_size()</code> answers how big the object's database is, in bytes. <code>book.delete_all()</code> erases everything the object stores: its SQL tables, its keys and its alarm. It waits, so it can't be in an atomic operation. The object's <code>init</code> runs again before its next event, so what <code>init</code> makes (the <code>accounts</code> table above) is there again.</p>
 
     <h2>Rules</h2>
     <ul>
@@ -279,6 +308,9 @@ pub struct site.ObjectsTopic {
     object: site.Code
     routes: site.Code
     config: site.Code
+    ledger: site.Code
+    ops: site.Code
+    export: site.Code
 }
 
 priv const OBJECT_CONFIG: str = r#"import { defineConfig, exports } from "cf/config";
@@ -314,7 +346,7 @@ export default defineConfig({
       <tr><td>D1 services</td><td>Not a SQL engine: each statement answers the rows a test set with <code>artery.D1Control.answer(sql, rows)</code>, and <code>artery.D1Control.log()</code> lists what ran.</td></tr>
       <tr><td><code>artery.Vars</code></td><td>Set with <code>artery.VarsControl.set(name, value)</code>.</td></tr>
       <tr><td><code>artery.Fetch</code></td><td>Answers what <code>artery.FetchControl.reply(url, response)</code> set; <code>.sent()</code> lists the requests.</td></tr>
-      <tr><td><code>artery.Storage</code></td><td>Key-value storage per object in memory; SQL answered like D1 (<code>artery.StorageControl.answer_sql</code>, <code>.sql_log</code>, <code>.alarm_of</code>).</td></tr>
+      <tr><td><code>artery.Storage</code></td><td>Key-value storage per object in memory; SQL answered like D1 (<code>artery.StorageControl.answer_sql</code>, <code>.sql_log</code>, <code>.alarm_of</code>), and cursors page through the same rows (<code>.open_cursors(object)</code> counts those left open). There are no transactions: an <code>@artery.atomic</code> operation runs like any other, and <code>.rolled_back(object)</code> says whether it called <code>rollback()</code>. <code>.set_database_size(object, bytes)</code> sets what <code>database_size</code> answers.</td></tr>
       <tr><td><code>artery.Sockets</code></td><td><code>artery.SocketsControl.open(object)</code> connects a socket (<code>.open_tagged(object, tags)</code> with tags); <code>.sent(socket)</code> and <code>.is_open</code> check it.</td></tr>
     </table>
     <p>Real SQL, and everything else exactly as Cloudflare does it, runs under <code>artery dev</code>.</p>

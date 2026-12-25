@@ -117,6 +117,69 @@ pub layer chat.Room.Live: chat.Room needs { artery.Storage, artery.Sockets } {
 }"## }
 }
 
+priv fn s_ledger_object() -> site.Snippet {
+    site.Snippet { file: "samples/ledger.blood", src: r##"@derive(artery.DurableObject) @artery.binding("LEDGERS")
+pub service ledger.Book {
+    fn init(book: artery.Durable) fails { artery.BindingError };
+    /// Both accounts change, or neither does.
+    @artery.atomic
+    fn transfer(book: artery.Durable, from: str, to: str, amount: i64) fails { artery.BindingError };
+    /// What `from` would have left, without moving anything.
+    @artery.atomic
+    fn preview(book: artery.Durable, from: str, to: str, amount: i64) -> i64 fails { artery.BindingError };
+    fn export(book: artery.Durable) -> str fails { artery.BindingError };
+    fn close(book: artery.Durable) fails { artery.BindingError };
+}
+
+/// Moves `amount` and answers what `from` has left. Failing undoes both updates.
+priv fn shift(book: artery.Durable, from: str, to: str, amount: i64) -> i64 needs { artery.Storage } fails { artery.BindingError } {
+    let _ = book.exec("UPDATE accounts SET balance = balance - ? WHERE name = ?", [
+        artery.Value.Int { value: amount }, artery.Value.Text { value: from.clone() },
+    ])?
+    let paid = book.exec("UPDATE accounts SET balance = balance + ? WHERE name = ?", [
+        artery.Value.Int { value: amount }, artery.Value.Text { value: to.clone() },
+    ])?
+    let left = book.sql("SELECT balance FROM accounts WHERE name = ?", [artery.Value.Text { value: from.clone() }])?
+    if paid.changes == 0 || left.len() == 0 || left[0].int("balance") < 0 {
+        fail artery.BindingError { binding: book.binding.clone(), reason: "can't move $amount from $from to $to" }
+    }
+    left[0].int("balance")
+}"## }
+}
+
+priv fn s_ledger_ops() -> site.Snippet {
+    site.Snippet { file: "samples/ledger.blood", src: r##"    fn transfer(book: artery.Durable, from: str, to: str, amount: i64) fails { artery.BindingError } {
+        let _ = shift(book, from, to, amount)?
+    }
+
+    fn preview(book: artery.Durable, from: str, to: str, amount: i64) -> i64 fails { artery.BindingError } {
+        book.rollback()?
+        shift(book, from, to, amount)?
+    }"## }
+}
+
+priv fn s_ledger_export() -> site.Snippet {
+    site.Snippet { file: "samples/ledger.blood", src: r##"    // The rows come from SQLite 500 at a time, however many accounts there are.
+    fn export(book: artery.Durable) -> str fails { artery.BindingError } {
+        let lines: Vec<str> = ["name,balance"]
+        let c = book.sql_open("SELECT name, balance FROM accounts ORDER BY name", [])?
+        while true {
+            let page = book.sql_next(c, 500, 65536)?
+            for row in page.rows {
+                if row[0] is artery.Value.Text { value: name } && row[1] is artery.Value.Int { value: balance } {
+                    lines.push("$name,$balance")
+                }
+            }
+            if page.done { break }
+            if page.rows.len() == 0 {
+                fail artery.BindingError { binding: book.binding.clone(), reason: "a row over 64 KB" }
+            }
+        }
+        let _ = book.sql_close(c)?
+        std.text.join(lines, "\n")
+    }"## }
+}
+
 priv fn s_room_routes() -> site.Snippet {
     site.Snippet { file: "samples/room.blood", src: r##"pub layer chat.App.Live: chat.App needs { chat.Room } {
     fn post(name: str, who: str, text: str) -> str fails { artery.BindingError } {
@@ -330,5 +393,5 @@ test "notes: a form post saves to KV" {
 
 /// Every snippet, for the tests.
 pub fn site.all_snippets() -> Vec<site.Snippet> {
-    [s_hello_template(), s_hello_routes(), s_notes_kv(), s_notes_test(), s_room_object(), s_room_routes(), s_pages_layout(), s_pages_parts(), s_pages_page(), s_pages_builder(), s_params_routes(), s_params_fail(), s_edge_layer(), s_notes_service(), s_store_services(), s_store_layer(), s_store_test(), s_tests_form()]
+    [s_hello_template(), s_hello_routes(), s_notes_kv(), s_notes_test(), s_room_object(), s_room_routes(), s_ledger_object(), s_ledger_ops(), s_ledger_export(), s_pages_layout(), s_pages_parts(), s_pages_page(), s_pages_builder(), s_params_routes(), s_params_fail(), s_edge_layer(), s_notes_service(), s_store_services(), s_store_layer(), s_store_test(), s_tests_form()]
 }
