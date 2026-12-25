@@ -1,0 +1,150 @@
+/// Reading a Durable Object's SQL a page at a time, when `artery.Storage.sql` would bring too much
+/// into the module at once:
+///
+///     let c = room.sql_open("SELECT id, body FROM messages", [])?
+///     while true {
+///         let page = room.sql_next(c, 500, 1048576)?
+///         for row in page.rows { .. row[0], row[1] .. }
+///         if page.done || page.truncated_bytes { break }
+///     }
+///     let stats = room.sql_close(c)?
+///
+/// The rows wait in SQLite: each `sql_next` steps the statement only as far as the page needs
+/// (and a row or two more, to know whether there is one). A statement that fails on a later row
+/// still gives the rows before it; the `sql_next` after them fails. A cursor belongs to the call that opened it,
+/// which closes it at the end if the operation didn't.
+namespace artery
+
+/// A statement opened with `artery.Storage.sql_open`, and its result's column names, in order
+/// (known even when there are no rows; two columns may share a name).
+@derive(Eq)
+pub struct artery.SqlCursor {
+    pub id: u64
+    pub column_names: Vec<str>
+}
+
+/// Some of a cursor's rows, each its values in column order.
+///
+/// Integers arrive as `Int` up to 2^53. The runtime rounds larger ones to a double before Artery
+/// sees them, so they arrive as the `Real` they became (`CAST(id AS TEXT)` keeps every digit).
+/// A stored infinity is a `Real` too: see `artery.Value.is_finite`.
+@derive(Eq)
+pub struct artery.SqlPage {
+    pub rows: Vec<Vec<artery.Value>>
+    /// No rows are left after these.
+    pub done: bool
+    /// The page ended because the next row didn't fit in `max_bytes`. That row isn't lost: the
+    /// next `sql_next` starts with it. If `rows` is empty it is too big by itself, and only a
+    /// `max_bytes` of at least `next_row_bytes` will get past it.
+    pub truncated_bytes: bool
+    /// That row's size as `max_bytes` counts it (`artery.row_size`); 0 when not truncated.
+    pub next_row_bytes: u64
+}
+
+/// What a statement cost, as SQLite counts it (indexes included), up to when it was closed.
+@derive(Eq)
+pub struct artery.SqlStats {
+    pub rows_read: u64 = 0
+    pub rows_written: u64 = 0
+}
+
+/// Whether `v` can be written as a number everywhere: false for a `Real` infinity or NaN, which
+/// JSON has no form for.
+pub fn artery.Value.is_finite(v: artery.Value) -> bool {
+    match v {
+        artery.Value.Real { value } => value - value == 0.0,
+        _ => true,
+    }
+}
+
+/// What a row counts for against `max_bytes`: per value a byte, and 8 more for a number, or 4 and
+/// its bytes (UTF-8) for text or a blob.
+pub fn artery.row_size(row: Vec<artery.Value>) -> u64 {
+    let n: u64 = 0
+    for v in row {
+        n += match v {
+            artery.Value.Null => 1,
+            artery.Value.Int { .. } | artery.Value.Real { .. } => 9,
+            artery.Value.Text { value } => 5 + value.len(),
+            artery.Value.Blob { value } => 5 + value.len(),
+        }
+    }
+    n
+}
+
+// --- From the host (js/shim.mjs) ----------------------------------------------------------------
+
+/// An opened cursor: id, column count (u32 each), then the names.
+pub fn artery.decode_sql_cursor(b: [u8]) -> artery.SqlCursor fails { std.Malformed } {
+    let at: u64 = 0
+    let id: u64 = artery.wire_u32(b, mut at)?
+    let n: u64 = artery.wire_u32(b, mut at)?
+    let column_names: Vec<str> = []
+    for _ in 0..n { column_names.push(artery.wire_str(b, mut at)?) }
+    artery.SqlCursor { id, column_names }
+}
+
+/// A page: done (u8), the held-back row's size, column count, row count (u32 each), then the
+/// values row by row.
+pub fn artery.decode_sql_page(b: [u8]) -> artery.SqlPage fails { std.Malformed } {
+    let at: u64 = 0
+    let done: bool = rd_u8(b, mut at)? == 1
+    let next_row_bytes: u64 = artery.wire_u32(b, mut at)?
+    let ncols: u64 = artery.wire_u32(b, mut at)?
+    let nrows: u64 = artery.wire_u32(b, mut at)?
+    let rows: Vec<Vec<artery.Value>> = []
+    for _ in 0..nrows {
+        let row: Vec<artery.Value> = []
+        for _ in 0..ncols { row.push(rd_value(b, mut at)?) }
+        rows.push(row)
+    }
+    artery.SqlPage { rows, done, truncated_bytes: next_row_bytes > 0, next_row_bytes }
+}
+
+/// Rows read, then rows written (u64 each).
+pub fn artery.decode_sql_stats(b: [u8]) -> artery.SqlStats fails { std.Malformed } {
+    let at: u64 = 0
+    let rows_read: u64 = artery.wire_u64(b, mut at)?
+    let rows_written: u64 = artery.wire_u64(b, mut at)?
+    artery.SqlStats { rows_read, rows_written }
+}
+
+// --- In memory, for artery.Storage.Memory ---------------------------------------------------------
+
+/// A cursor over canned rows: its object's key, and how many rows it has given.
+priv struct MemCursor {
+    owner: str
+    column_names: Vec<str>
+    rows: Vec<Vec<artery.Value>>
+    at: u64
+    open: bool
+}
+
+priv fn mem_cursor(owner: str, answer: Vec<artery.Row>) -> MemCursor {
+    let rows: Vec<Vec<artery.Value>> = []
+    for r in answer { rows.push(r.values.clone()) }
+    let column_names: Vec<str> = if answer.len() > 0 { answer[0].columns.clone() } else { [] }
+    MemCursor { owner: owner.clone(), column_names, rows, at: 0, open: true }
+}
+
+/// Cursor `id` (its place in `cursors`, from 1) if it is `owner`'s.
+priv fn mem_cursor_of(cursors: Vec<MemCursor>, owner: str, id: u64) -> Option<MemCursor> {
+    if id == 0 || id > cursors.len() || cursors[id - 1].owner != owner { return .None }
+    .Some(cursors[id - 1].clone())
+}
+
+/// The page the host would answer, and where the cursor stands after it.
+priv fn mem_page(c: MemCursor, max_rows: u64, max_bytes: u64) -> (artery.SqlPage, u64) {
+    let rows: Vec<Vec<artery.Value>> = []
+    let at: u64 = c.at
+    let bytes: u64 = 0
+    let cut: u64 = 0
+    while at < c.rows.len() && rows.len() < max_rows {
+        let size: u64 = artery.row_size(c.rows[at])
+        if bytes + size > max_bytes { cut = size; break }
+        rows.push(c.rows[at].clone())
+        bytes += size
+        at += 1
+    }
+    (artery.SqlPage { rows, done: at == c.rows.len(), truncated_bytes: cut > 0, next_row_bytes: cut }, at)
+}

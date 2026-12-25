@@ -2,6 +2,7 @@
 	// Only read by `artery build`, to check the classes; harness.mjs configures Miniflare itself.
 	"name": "artery-workerd-tests",
 	"exports": {
-		"Atomic": { "type": "durable-object", "storage": "sqlite" }
+		"Atomic": { "type": "durable-object", "storage": "sqlite" },
+		"Cursor": { "type": "durable-object", "storage": "sqlite" }
 	}
 }

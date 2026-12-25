@@ -45,6 +45,11 @@ pub extern service artery.host.Sys {
     fn st_sql(who: [u8], query: [u8], params: [u8], rows: u32) -> i32 = "artery_st_sql";
     fn st_size(who: [u8]) -> i32 = "artery_st_size";
     fn st_rollback(who: [u8]) -> i32 = "artery_st_rollback";
+    /// A statement read page by page; the cursor stays in the shim, which closes it when the
+    /// call ends if the module hasn't.
+    fn st_cursor_open(who: [u8], query: [u8], params: [u8]) -> i32 = "artery_st_cursor_open";
+    fn st_cursor_next(who: [u8], cursor: u32, max_rows: u32, max_bytes: u32) -> i32 = "artery_st_cursor_next";
+    fn st_cursor_close(who: [u8], cursor: u32) -> i32 = "artery_st_cursor_close";
     fn st_alarm_set(who: [u8], ms: u64, relative: u32) -> i32 = "artery_st_alarm_set";
     fn st_alarm_get(who: [u8]) -> i32 = "artery_st_alarm_get";
     fn st_alarm_delete(who: [u8]) -> i32 = "artery_st_alarm_delete";
@@ -277,6 +282,24 @@ pub layer artery.Storage.Live: artery.Storage needs { artery.host.Sys } {
     fn rollback(obj: artery.Durable) fails { artery.BindingError } {
         let n: i32 = artery.host.Sys.st_rollback(who(obj))
         if n < 0 { fail failed(obj.binding, n) }
+    }
+    fn sql_open(obj: artery.Durable, query: str, params: Vec<artery.Value>) -> artery.SqlCursor fails { artery.BindingError } {
+        let n: i32 = artery.host.Sys.st_cursor_open(who(obj), query, artery.encode_values(params).view_of())
+        if n < 0 { fail failed(obj.binding, n) }
+        let bytes: Vec<u8> = taken_bytes(n)
+        try { artery.decode_sql_cursor(bytes)? } catch { std.Malformed { .. } => fail malformed(obj.binding) }
+    }
+    fn sql_next(obj: artery.Durable, cursor: artery.SqlCursor, max_rows: u64, max_bytes: u64) -> artery.SqlPage fails { artery.BindingError } {
+        let n: i32 = artery.host.Sys.st_cursor_next(who(obj), small(cursor.id), small(max_rows), small(max_bytes))
+        if n < 0 { fail failed(obj.binding, n) }
+        let bytes: Vec<u8> = taken_bytes(n)
+        try { artery.decode_sql_page(bytes)? } catch { std.Malformed { .. } => fail malformed(obj.binding) }
+    }
+    fn sql_close(obj: artery.Durable, cursor: artery.SqlCursor) -> artery.SqlStats fails { artery.BindingError } {
+        let n: i32 = artery.host.Sys.st_cursor_close(who(obj), small(cursor.id))
+        if n < 0 { fail failed(obj.binding, n) }
+        let bytes: Vec<u8> = taken_bytes(n)
+        try { artery.decode_sql_stats(bytes)? } catch { std.Malformed { .. } => fail malformed(obj.binding) }
     }
     fn set_alarm(obj: artery.Durable, at_ms: u64) fails { artery.BindingError } {
         let n: i32 = artery.host.Sys.st_alarm_set(who(obj), at_ms, 0)

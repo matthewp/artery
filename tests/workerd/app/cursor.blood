@@ -1,0 +1,121 @@
+namespace wk
+
+@derive(std.Json)
+pub struct wk.Page {
+    pub rows: Vec<str>
+    pub done: bool
+    pub truncated: bool
+    pub next_row_bytes: u64
+}
+
+@derive(std.Json)
+pub struct wk.Walk {
+    pub columns: Vec<str>
+    pub pages: Vec<wk.Page>
+    pub read: u64
+    pub written: u64
+}
+
+@derive(artery.DurableObject) @artery.binding("CURSOR")
+pub service wk.Cursor {
+    fn run(o: artery.Durable, sql: str) fails { artery.BindingError };
+    /// At most `pages` pages of `sql`, then closes it.
+    fn walk(o: artery.Durable, sql: str, max_rows: u64, max_bytes: u64, pages: u64) -> wk.Walk fails { artery.BindingError };
+    /// Inserts `b` as a blob through a cursor and reads it back through another.
+    fn blob(o: artery.Durable, b: Vec<u64>) -> Vec<u64> fails { artery.BindingError };
+    /// Reads one row of `sql`, leaves the cursor open and ends as `end` says; answers its id.
+    fn leak(o: artery.Durable, sql: str, end: str) -> u64 fails { artery.BindingError };
+    @artery.atomic
+    fn leak_atomic(o: artery.Durable, sql: str, end: str) -> u64 fails { artery.BindingError };
+    /// Reads one row of `sql`, waits on the runtime, then reads the rest; answers how many.
+    fn across(o: artery.Durable, sql: str) -> u64 fails { artery.BindingError };
+    /// Goes on with a cursor by id, as if it had been kept from another call.
+    fn stale(o: artery.Durable, id: u64) -> u64 fails { artery.BindingError };
+    /// Reads one row of table `t`, closes the cursor if `close`, then drops the table.
+    @artery.atomic
+    fn drop_under(o: artery.Durable, close: bool) fails { artery.BindingError };
+    /// Catches a cursor's error halfway, then writes.
+    @artery.atomic
+    fn catching(o: artery.Durable, sql: str) -> Vec<str> fails { artery.BindingError };
+}
+
+pub layer wk.Cursor.Live: wk.Cursor needs { artery.Storage } {
+    fn run(o: artery.Durable, sql: str) fails { artery.BindingError } {
+        let _ = o.exec(sql, [])?
+    }
+    fn walk(o: artery.Durable, sql: str, max_rows: u64, max_bytes: u64, pages: u64) -> wk.Walk fails { artery.BindingError } {
+        let c: artery.SqlCursor = o.sql_open(sql, [])?
+        let out: Vec<wk.Page> = []
+        while out.len() < pages {
+            let p: artery.SqlPage = o.sql_next(c, max_rows, max_bytes)?
+            let rows: Vec<str> = []
+            for r in p.rows { rows.push(row_text(r)) }
+            out.push(wk.Page { rows, done: p.done, truncated: p.truncated_bytes, next_row_bytes: p.next_row_bytes })
+            if p.done { break }
+        }
+        let s: artery.SqlStats = o.sql_close(c)?
+        wk.Walk { columns: c.column_names.clone(), pages: out, read: s.rows_read, written: s.rows_written }
+    }
+    fn blob(o: artery.Durable, b: Vec<u64>) -> Vec<u64> fails { artery.BindingError } {
+        let value: Vec<u8> = []
+        for x in b { value.push(x.to_u8()) }
+        let w: artery.SqlCursor = o.sql_open("INSERT INTO blobs VALUES (?)", [artery.Value.Blob { value }])?
+        let _ = o.sql_close(w)?
+        let c: artery.SqlCursor = o.sql_open("SELECT b FROM blobs", [])?
+        let p: artery.SqlPage = o.sql_next(c, 1, 1000000)?
+        let out: Vec<u64> = []
+        if p.rows[0][0] is artery.Value.Blob { value } { for x in value { out.push(x.to_u64()) } }
+        out
+    }
+    fn leak(o: artery.Durable, sql: str, end: str) -> u64 fails { artery.BindingError } {
+        leak_one(o, sql, end)?
+    }
+    fn leak_atomic(o: artery.Durable, sql: str, end: str) -> u64 fails { artery.BindingError } {
+        leak_one(o, sql, end)?
+    }
+    fn across(o: artery.Durable, sql: str) -> u64 fails { artery.BindingError } {
+        let c: artery.SqlCursor = o.sql_open(sql, [])?
+        let first: u64 = o.sql_next(c, 1, 1000)?.rows.len()
+        let _ = o.alarm_at()?
+        first + o.sql_next(c, 100, 1000)?.rows.len()
+    }
+    fn stale(o: artery.Durable, id: u64) -> u64 fails { artery.BindingError } {
+        o.sql_next(artery.SqlCursor { id, column_names: [] }, 1, 1000)?.rows.len()
+    }
+    fn drop_under(o: artery.Durable, close: bool) fails { artery.BindingError } {
+        let c: artery.SqlCursor = o.sql_open("SELECT * FROM t", [])?
+        let _ = o.sql_next(c, 1, 1000)?
+        if close { let _ = o.sql_close(c)? }
+        let _ = o.exec("DROP TABLE t", [])?
+    }
+    fn catching(o: artery.Durable, sql: str) -> Vec<str> fails { artery.BindingError } {
+        let c: artery.SqlCursor = o.sql_open(sql, [])?
+        let first: u64 = o.sql_next(c, 1, 1000)?.rows.len()
+        let why: str = try { let _ = o.sql_next(c, 100, 1000)?; "no error" } catch { artery.BindingError { reason, .. } => reason }
+        let again: str = try { let _ = o.sql_next(c, 100, 1000)?; "no error" } catch { artery.BindingError { reason, .. } => reason }
+        let _ = o.exec("INSERT INTO t VALUES (99)", [])?
+        ["$first", why, again]
+    }
+}
+
+priv fn leak_one(o: artery.Durable, sql: str, how: str) -> u64 needs { artery.Storage } fails { artery.BindingError } {
+    let c: artery.SqlCursor = o.sql_open(sql, [])?
+    let _ = o.sql_next(c, 1, 1000)?
+    end(how)?
+    c.id
+}
+
+/// A row as text, each value with its kind.
+priv fn row_text(r: Vec<artery.Value>) -> str {
+    let out: Vec<str> = []
+    for v in r {
+        out.push(match v {
+            artery.Value.Null => "null",
+            artery.Value.Int { value } => "int $value",
+            artery.Value.Real { value } => if v.is_finite() { "real $value" } else if value > 0.0 { "real inf" } else { "real -inf" },
+            artery.Value.Text { value } => "text $value",
+            artery.Value.Blob { value } => "blob ${value.len()}",
+        })
+    }
+    std.text.join(out, ", ")
+}

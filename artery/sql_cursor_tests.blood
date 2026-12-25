@@ -1,0 +1,61 @@
+namespace artery
+
+priv fn int(value: i64) -> artery.Value { artery.Value.Int { value } }
+priv fn words(value: str) -> artery.Value { artery.Value.Text { value: value.clone() } }
+
+test "a cursor pages through its rows, by count and by size" {
+    provide { artery.Testing } {
+        let o = artery.durable_named("ROOMS", "lobby")
+        let cols: Vec<str> = ["id", "text"]
+        artery.StorageControl.answer_sql("SELECT", [
+            artery.Row.of(cols, [int(1), words("a")]),
+            artery.Row.of(cols, [int(2), words("bb")]),
+            artery.Row.of(cols, [int(3), words("0123456789")]),
+        ])
+        let c = o.sql_open("SELECT", [int(7)])?
+        assert c.column_names == cols && artery.StorageControl.open_cursors(o) == 1
+        // Rows take 15, 16 and 24 bytes.
+        assert o.sql_next(c, 1, 1000)? == artery.SqlPage { rows: [[int(1), words("a")]], done: false, truncated_bytes: false, next_row_bytes: 0 }
+        assert o.sql_next(c, 9, 20)? == artery.SqlPage { rows: [[int(2), words("bb")]], done: false, truncated_bytes: true, next_row_bytes: 24 }
+        assert o.sql_next(c, 9, 23)? == artery.SqlPage { rows: [], done: false, truncated_bytes: true, next_row_bytes: 24 }
+        assert o.sql_next(c, 1, 24)? == artery.SqlPage { rows: [[int(3), words("0123456789")]], done: true, truncated_bytes: false, next_row_bytes: 0 }
+        assert o.sql_next(c, 1, 24)?.rows.len() == 0
+        assert o.sql_close(c)?.rows_read == 3 && o.sql_close(c)?.rows_read == 3
+        assert artery.StorageControl.open_cursors(o) == 0
+        let after: str = try { let _ = o.sql_next(c, 1, 1)?; "" } catch { artery.BindingError { reason, .. } => reason }
+        assert after == "that SQL cursor isn't open"
+        assert artery.StorageControl.sql_log() == ["SELECT [7]"]
+    }
+}
+
+test "a cursor answers only its own object, and refuses a cap of 0" {
+    provide { artery.Testing } {
+        let o = artery.durable_named("ROOMS", "lobby")
+        let c = o.sql_open("SELECT", [])?
+        let other: bool = try { let _ = artery.durable_named("ROOMS", "attic").sql_next(c, 1, 1)?; false } catch { artery.BindingError { .. } => true }
+        let zero: bool = try { let _ = o.sql_next(c, 0, 1)?; false } catch { artery.BindingError { .. } => true }
+        assert other && zero
+        let _ = o.sql_close(c)?
+        assert artery.StorageControl.open_cursors(o) == 0
+    }
+}
+
+test "a page decodes from the host's bytes, a blob and an infinity included" {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_byte(0)
+    b.push_u32_le(77)
+    b.push_u32_le(2)
+    b.push_u32_le(1)
+    b.push_byte(4)
+    b.push_u32_le(2)
+    b.push_byte(0)
+    b.push_byte(255)
+    b.push_byte(2)
+    b.push_u64_le(0x7ff0000000000000)
+    let p = artery.decode_sql_page(b.view_of())?
+    assert !p.done && p.truncated_bytes && p.next_row_bytes == 77 && p.rows.len() == 1
+    assert p.rows[0][0] == artery.Value.Blob { value: [0, 255] }
+    assert !p.rows[0][1].is_finite() && artery.Value.Real { value: 1.5 }.is_finite() && int(1).is_finite()
+    assert !artery.Value.Real { value: std.f64.from_bits(0x7ff8000000000000) }.is_finite()
+    assert artery.row_size(p.rows[0]) == 16
+}

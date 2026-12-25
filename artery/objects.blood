@@ -193,6 +193,14 @@ pub service artery.Storage {
     /// Undoes everything the running `@artery.atomic` operation writes, before this and after,
     /// once it ends; what it answers still reaches the caller. Fails in any other operation.
     fn rollback(obj: artery.Durable) fails { artery.BindingError };
+    /// Runs a statement and answers a cursor over its rows, for results too big for `sql`. It
+    /// lasts at most until the call ends. One whose statement wrote rows (INSERT .. RETURNING) has
+    /// to be read to its end or closed before anything that waits.
+    fn sql_open(obj: artery.Durable, query: str, params: Vec<artery.Value>) -> artery.SqlCursor fails { artery.BindingError };
+    /// The next rows: at most `max_rows`, taking at most `max_bytes` (see `artery.SqlPage`).
+    fn sql_next(obj: artery.Durable, cursor: artery.SqlCursor, max_rows: u64, max_bytes: u64) -> artery.SqlPage fails { artery.BindingError };
+    /// Ends the statement, read to its end or not. Closing twice answers the same counts.
+    fn sql_close(obj: artery.Durable, cursor: artery.SqlCursor) -> artery.SqlStats fails { artery.BindingError };
     /// The alarm, at `at_ms` (milliseconds since the epoch), replacing any other.
     fn set_alarm(obj: artery.Durable, at_ms: u64) fails { artery.BindingError };
     /// The alarm, `delay_ms` from now.
@@ -228,6 +236,15 @@ pub fn artery.Durable.database_size(o: artery.Durable) -> u64 needs { artery.Sto
 pub fn artery.Durable.rollback(o: artery.Durable) needs { artery.Storage } fails { artery.BindingError } {
     artery.Storage.rollback(o)?
 }
+pub fn artery.Durable.sql_open(o: artery.Durable, query: str, params: Vec<artery.Value>) -> artery.SqlCursor needs { artery.Storage } fails { artery.BindingError } {
+    artery.Storage.sql_open(o, query, params)?
+}
+pub fn artery.Durable.sql_next(o: artery.Durable, cursor: artery.SqlCursor, max_rows: u64, max_bytes: u64) -> artery.SqlPage needs { artery.Storage } fails { artery.BindingError } {
+    artery.Storage.sql_next(o, cursor, max_rows, max_bytes)?
+}
+pub fn artery.Durable.sql_close(o: artery.Durable, cursor: artery.SqlCursor) -> artery.SqlStats needs { artery.Storage } fails { artery.BindingError } {
+    artery.Storage.sql_close(o, cursor)?
+}
 pub fn artery.Durable.set_alarm(o: artery.Durable, at_ms: u64) needs { artery.Storage } fails { artery.BindingError } {
     artery.Storage.set_alarm(o, at_ms)?
 }
@@ -243,8 +260,8 @@ pub fn artery.Durable.cancel_alarm(o: artery.Durable) needs { artery.Storage } f
 
 /// Lets a test read and set what `artery.Storage.Memory` holds beyond the stored values: the
 /// alarm an object set (it never fires by itself: call the `alarm` operation), the rows a SQL
-/// statement answers, the statements that ran, the database's size, and whether `rollback()` was
-/// called.
+/// statement answers, the statements that ran, the database's size, whether `rollback()` was
+/// called, and how many SQL cursors were left open.
 pub service artery.StorageControl {
     fn alarm_of(obj: artery.Durable) -> Option<u64>;
     fn answer_sql(query: str, rows: Vec<artery.Row>);
@@ -254,6 +271,8 @@ pub service artery.StorageControl {
     fn set_database_size(obj: artery.Durable, bytes: u64);
     /// Whether an operation on `obj` called `rollback()` since the last time this was asked.
     fn rolled_back(obj: artery.Durable) -> bool;
+    /// How many cursors `obj` opened and hasn't closed.
+    fn open_cursors(obj: artery.Durable) -> u64;
 }
 
 priv struct StorageState {
@@ -263,6 +282,7 @@ priv struct StorageState {
     log: Vec<str>
     sizes: Map<str, u64>
     rollbacks: Map<str, bool>
+    cursors: Vec<MemCursor>
 }
 
 /// Every object's storage in memory, for tests (in `artery.Testing`). Key-value storage is real;
@@ -272,7 +292,7 @@ priv struct StorageState {
 /// undoes nothing but is noted for `artery.StorageControl.rolled_back`.
 pub layer artery.Storage.Memory: artery.Storage, artery.StorageControl {
     let state: std.sync.Shared<std.sync.Mutex<StorageState>> =
-        std.sync.Shared.new_mutex<StorageState>(StorageState { values: Map.new(), alarms: Map.new(), answers: Map.new(), log: [], sizes: Map.new(), rollbacks: Map.new() })
+        std.sync.Shared.new_mutex<StorageState>(StorageState { values: Map.new(), alarms: Map.new(), answers: Map.new(), log: [], sizes: Map.new(), rollbacks: Map.new(), cursors: [] })
     fn get(obj: artery.Durable, key: str) -> Option<str> fails { artery.BindingError } {
         let got: Option<str> = .None
         std.sync.Shared.with_mutex<StorageState, ()>(state) { mut st =>
@@ -361,6 +381,55 @@ pub layer artery.Storage.Memory: artery.Storage, artery.StorageControl {
             st.rollbacks.insert(obj.key(), false)
         }
         got
+    }
+    fn sql_open(obj: artery.Durable, query: str, params: Vec<artery.Value>) -> artery.SqlCursor fails { artery.BindingError } {
+        let id: u64 = 0
+        let column_names: Vec<str> = []
+        std.sync.Shared.with_mutex<StorageState, ()>(state) { mut st =>
+            st.log.push(artery.d1_describe(query, params))
+            let c: MemCursor = mem_cursor(obj.key(), st.answers.lookup(query) ?? [])
+            column_names = c.column_names.clone()
+            st.cursors.push(c)
+            id = st.cursors.len()
+        }
+        artery.SqlCursor { id, column_names }
+    }
+    fn sql_next(obj: artery.Durable, cursor: artery.SqlCursor, max_rows: u64, max_bytes: u64) -> artery.SqlPage fails { artery.BindingError } {
+        if max_rows == 0 || max_bytes == 0 {
+            fail artery.BindingError { binding: obj.binding.clone(), reason: "sql_next needs max_rows and max_bytes of at least 1" }
+        }
+        let page: Option<artery.SqlPage> = .None
+        std.sync.Shared.with_mutex<StorageState, ()>(state) { mut st =>
+            if mem_cursor_of(st.cursors, obj.key(), cursor.id) is .Some(c) && c.open {
+                let (p, at) = mem_page(c, max_rows, max_bytes)
+                st.cursors[cursor.id - 1].at = at
+                page = .Some(p)
+            }
+        }
+        match page {
+            .Some(p) => p,
+            .None => fail artery.BindingError { binding: obj.binding.clone(), reason: "that SQL cursor isn't open" },
+        }
+    }
+    fn sql_close(obj: artery.Durable, cursor: artery.SqlCursor) -> artery.SqlStats fails { artery.BindingError } {
+        let stats: Option<artery.SqlStats> = .None
+        std.sync.Shared.with_mutex<StorageState, ()>(state) { mut st =>
+            if mem_cursor_of(st.cursors, obj.key(), cursor.id) is .Some(c) {
+                st.cursors[cursor.id - 1].open = false
+                stats = .Some(artery.SqlStats { rows_read: c.at })
+            }
+        }
+        match stats {
+            .Some(s) => s,
+            .None => fail artery.BindingError { binding: obj.binding.clone(), reason: "that SQL cursor isn't from this call" },
+        }
+    }
+    fn open_cursors(obj: artery.Durable) -> u64 {
+        let n: u64 = 0
+        std.sync.Shared.with_mutex<StorageState, ()>(state) { mut st =>
+            for c in st.cursors { if c.open && c.owner == obj.key() { n += 1 } }
+        }
+        n
     }
     fn set_alarm(obj: artery.Durable, at_ms: u64) fails { artery.BindingError } {
         std.sync.Shared.with_mutex<StorageState, ()>(state) { mut st => st.alarms.insert(obj.key(), at_ms) }
