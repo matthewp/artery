@@ -1,6 +1,6 @@
 # artery-site
 
-Artery's own site, written in Artery: <https://artery.matthew-51c.workers.dev/>, the Worker
+Artery's own site, written in Artery: <https://artery.blood.gives/>, the Worker
 `artery` (name in `cloudflare.config.ts`; no bindings).
 
 ```sh

@@ -2,7 +2,7 @@
 
 What changed in each release of [`artery-workers`](https://www.npmjs.com/package/artery-workers),
 newest first. Artery is pre-alpha: until 1.0, any 0.x release may change the API. The same notes
-are on the site's [Releases](https://artery.matthew-51c.workers.dev/releases) page.
+are on the site's [Releases](https://artery.blood.gives/releases) page.
 
 ## 0.3.0 (2026-12-25)
 

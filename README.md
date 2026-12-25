@@ -52,8 +52,8 @@ test "visits count up" {
 ## Quick start
 
 Needs [Blood](https://blood-lang.org/) 0.0.19 (installed in `~/.blood`), Clang 16 or newer with
-`wasm-ld`, and Node 24. [Get started](https://artery.matthew-51c.workers.dev/start) has the
-install commands; the [Reference](https://artery.matthew-51c.workers.dev/reference) lists the API,
+`wasm-ld`, and Node 24. [Get started](https://artery.blood.gives/start) has the
+install commands; the [Reference](https://artery.blood.gives/reference) lists the API,
 and [CHANGELOG.md](CHANGELOG.md) what changed in each release.
 
 ```sh
@@ -131,7 +131,7 @@ Objects, and the Cloudflare bench, and `site/` the project site.
 
 ## The site
 
-`site/` is Artery's own site, an Artery app: <https://artery.matthew-51c.workers.dev/> (the
+`site/` is Artery's own site, an Artery app: <https://artery.blood.gives/> (the
 Worker `artery`). `app/` has the layout, pages and routes; `samples/` holds the code the pages
 show as real files, which `artery test` compiles and runs, and a site test checks every snippet in
 `app/snippets.blood` is still verbatim in its sample file (copy changed lines over by hand).
