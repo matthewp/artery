@@ -26,7 +26,7 @@ and run on homelab2, and a throwaway copy was measured on Cloudflare and then de
 | CLI: `artery new / build / test / dev / deploy` | ✅ | `bin/artery.mjs`, `template/` |
 | Runs under `cf dev` (local workerd) with KV, D1, R2 simulated and real outgoing fetch | ✅ | `examples/bench` |
 | Deployed and measured on Cloudflare, against a plain-JS twin | ✅ | below, "Measured on Cloudflare" |
-| 58 native tests, 43 compile-fail fixtures (run in parallel), 9 workerd Durable Object tests | ✅ | `blood test`, `sh tests/refusals/check.sh`, `tests/workerd/` |
+| 66 native tests, 46 compile-fail fixtures (run in parallel), 11 workerd Durable Object tests | ✅ | `blood test`, `sh tests/refusals/check.sh`, `tests/workerd/` |
 
 ## An app
 

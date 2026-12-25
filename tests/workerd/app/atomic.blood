@@ -19,6 +19,10 @@ pub service wk.Atomic {
     @artery.atomic
     fn wait(o: artery.Durable, on: str) -> str fails { artery.BindingError };
     fn size(o: artery.Durable) -> u64 fails { artery.BindingError };
+    /// Runs when the object starts (under blockConcurrencyWhile), and writes; an object whose
+    /// name starts with "init-undo" then asks for rollback, which only an atomic operation may.
+    @artery.atomic
+    fn init(o: artery.Durable) fails { artery.BindingError };
     fn grow(o: artery.Durable, rows: u64) fails { artery.BindingError };
 }
 
@@ -61,6 +65,11 @@ pub layer wk.Atomic.Live: wk.Atomic needs { artery.Storage, artery.Fetch, artery
     }
     fn size(o: artery.Durable) -> u64 fails { artery.BindingError } {
         o.database_size()?
+    }
+    fn init(o: artery.Durable) fails { artery.BindingError } {
+        let _ = o.exec("CREATE TABLE IF NOT EXISTS booted (n INTEGER)", [])?
+        let _ = o.exec("INSERT INTO booted VALUES (1)", [])?
+        if o.name.starts_with("init-undo") { o.rollback()? }
     }
     fn grow(o: artery.Durable, rows: u64) fails { artery.BindingError } {
         let _ = o.exec("CREATE TABLE IF NOT EXISTS big (b BLOB)", [])?

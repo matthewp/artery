@@ -46,6 +46,7 @@
 /// if it called `bank.rollback()`, which still lets it answer. A SQL error it catches undoes only
 /// that statement. It can't wait on anything: KV, D1, R2, fetch, alarms and calls to
 /// other objects make the call fail, undone. WebSocket messages it sent are not taken back.
+/// `init` can be atomic too: then the object starts with all of it or none.
 ///
 /// Tests provide the real layer with every object's storage in memory:
 /// `provide { artery.Testing, Room.Live, my.App.Live } { .. }`.

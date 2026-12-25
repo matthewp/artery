@@ -99,6 +99,15 @@ test("database_size grows with what is stored", async () => {
   assert.ok(await o.call("size") >= small + 500_000);
 });
 
+test("an @artery.atomic init runs as a transaction when the object starts", async () => {
+  const kept = await fresh("init-kept");
+  assert.deepEqual(await kept.probe("SELECT n FROM booted"), [{ n: 1 }]);
+  // Its rollback() was allowed (so the object started) and undid what it wrote.
+  const undone = await fresh("init-undo");
+  assert.deepEqual(await undone.probe("SELECT name FROM sqlite_master WHERE name = 'booted'"), []);
+  assert.equal(await undone.call("write", "ok"), 2);
+});
+
 test("whether an operation is atomic is asked of the module once", async () => {
   const o = await fresh("asked");
   await o.call("dry_run");
