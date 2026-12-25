@@ -1,0 +1,25 @@
+namespace wk
+
+@derive(artery.Routes)
+pub service wk.App {
+    @artery.get("/")
+    fn home() -> str
+}
+
+pub layer wk.App.Live: wk.App {
+    fn home() -> str { "ok" }
+}
+
+/// Traps, in a way the compiler can't see.
+priv fn trap(n: u64) -> u64 {
+    let one: Vec<u64> = [1]
+    one[n + 1]
+}
+
+/// Traps if `how` is "trap", fails if it is "fail".
+priv fn end(how: str) fails { artery.BindingError } {
+    if how == "trap" { let _ = trap(how.len()) }
+    if how == "fail" { fail artery.BindingError { binding: "", reason: "asked to fail" } }
+}
+
+priv fn int(value: i64) -> artery.Value { artery.Value.Int { value } }

@@ -1,0 +1,7 @@
+/// expect: `Room.is_atomic` would collide with the derived `Room.is_atomic`
+namespace artery.refusals
+
+@derive(artery.DurableObject) @artery.binding("ROOMS")
+pub service artery.refusals.Room {
+    fn is_atomic(room: artery.Durable, op: str) fails { artery.BindingError };
+}

@@ -1,0 +1,5 @@
+/// What tests/workerd runs on a real SQLite, in workerd: one Durable Object class per feature.
+Package {
+    name: "wk"
+    deps: [Dep { name: "artery" }]
+}

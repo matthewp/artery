@@ -31,6 +31,11 @@ jobs:
       - name: Templates and routes that must not compile
         run: sh tests/refusals/check.sh
 
+      - name: Durable Objects under workerd
+        run: |
+          npm ci --no-audit --no-fund
+          node --test --test-concurrency=1 "tests/workerd/*.test.mjs"
+
       - name: Site tests
         working-directory: site
         run: |

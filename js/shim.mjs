@@ -18,8 +18,10 @@ const SYNC_AFTER = 2;
 const NEVER_SYNC = -1;
 const NEEDS_JSPI = new Error("artery: this request waits on the Worker; running it again under JSPI");
 const RETRY = Symbol("retry under JSPI");
+const waited = (e) => e === NEEDS_JSPI || (WebAssembly.SuspendError && e instanceof WebAssembly.SuspendError);
 const EMPTY = new Uint8Array(0);
 const HANDLE_MAX = 0x7fffffff;
+const ATOMIC_KEPT = 1024;
 const WARM_HEADERS = [["accept", "*/*"], ["accept-encoding", "gzip, br"], ["cf-connecting-ip", "192.0.2.1"], ["cf-ray", "0000000000000000"], ["host", "artery.invalid"], ["user-agent", "artery-warm-up"]];
 
 // The request, in artery/wire.blood's format (method, URL, no headers: the module asks for
@@ -277,7 +279,7 @@ export function blood(module, options = {}) {
   const reuse = options.pool !== false;
 
   function instantiate() {
-    const ctx = { env: null, exec: null, pending: null, out: null, warming: false, sync: false, io: 0, req: null, reqId: 0, info: -1, body: false, object: null, reply: null };
+    const ctx = { env: null, exec: null, pending: null, out: null, warming: false, sync: false, io: 0, req: null, reqId: 0, info: -1, body: false, object: null, reply: null, atomic: false, rollback: false };
     let inst;
     // An import that waits on the Worker. Under a sync run (no JSPI) it refuses before doing
     // anything, so the request can be run again under JSPI without having started any I/O.
@@ -564,6 +566,19 @@ export function blood(module, options = {}) {
           return hold(encodeRun(written, last));
         } catch (e) { hold(String(e?.message ?? e)); return -2; }
       },
+      artery_st_size: (wp, wn) => {
+        const st = storage(ctx, text(wp, wn));
+        if (typeof st === "string") { hold(st); return -2; }
+        try { return hold(String(st.sql.databaseSize)); } catch (e) { hold(String(e?.message ?? e)); return -2; }
+      },
+      // Only a mark: the transaction is rolled back once the operation has answered.
+      artery_st_rollback: (wp, wn) => {
+        const st = storage(ctx, text(wp, wn));
+        if (typeof st === "string") { hold(st); return -2; }
+        if (!ctx.atomic) { hold("rollback() only works inside an @artery.atomic operation"); return -2; }
+        ctx.rollback = true;
+        return 0;
+      },
       artery_st_alarm_set: io(async (wp, wn, ms, relative) => {
         const st = storage(ctx, text(wp, wn));
         if (typeof st === "string") { hold(st); return -2; }
@@ -632,6 +647,7 @@ export function blood(module, options = {}) {
     return {
       inst, ctx, handle: WebAssembly.promising(ex.artery_handle), sync: ex.artery_handle,
       object: ex.artery_object ? WebAssembly.promising(ex.artery_object) : null,
+      objectSync: ex.artery_object ?? null, objectAtomic: ex.artery_object_atomic ?? null,
     };
   }
 
@@ -751,7 +767,7 @@ export function blood(module, options = {}) {
     ctx.out = null;
     state.info = ctx.info;
     // Newer V8s refuse the call themselves (SuspendError) before the import runs.
-    if (!jspi && (e === NEEDS_JSPI || (WebAssembly.SuspendError && e instanceof WebAssembly.SuspendError))) {
+    if (!jspi && waited(e)) {
       if (ctx.info >= 0) seen.set(ctx.info >>> 1, NEVER_SYNC);
       return RETRY;
     }
@@ -845,9 +861,50 @@ export function blood(module, options = {}) {
       pool.push(it);
     } catch {} finally { it.ctx.warming = false; }
   }
+  // Whether the call's operation is @artery.atomic. The module says (the derive's is_atomic),
+  // so a misread of the source can't leave one running without its transaction. The answer is
+  // fixed per class and operation, so it is asked once and kept (up to ATOMIC_KEPT of them: an
+  // operation name comes from the caller, and a class has only so many).
+  const atomicOps = new Map();
+  function isAtomic(it, binding, name, id, op) {
+    if (!it.objectAtomic) return false;
+    const key = `${binding}\n${op}`;
+    const known = atomicOps.get(key);
+    if (known !== undefined) return known;
+    const ex = it.inst.exports;
+    const [p, size, used] = writeStrings(ex, [binding, name, id, op, ""]);
+    const atomic = it.objectAtomic(p, used) === 1;
+    ex.blood_free(p, size);
+    if (atomicOps.size < ATOMIC_KEPT) atomicOps.set(key, atomic);
+    return atomic;
+  }
+
+  // Runs an @artery.atomic operation: the plain export, inside a synchronous transaction that
+  // commits only if the operation answered and didn't ask for rollback(). A failure, a trap and
+  // an import that would wait all throw here, which is what makes transactionSync roll back;
+  // the first is an ordinary answer (in ctx.reply), the others are thrown on to the caller.
+  function atomically(it, storage, p, used) {
+    const ctx = it.ctx;
+    let ran = false, undone = false;
+    ctx.sync = ctx.atomic = true;
+    ctx.rollback = false;
+    try {
+      storage.transactionSync(() => {
+        it.objectSync(p, used);
+        ran = true;
+        undone = ctx.rollback || ctx.reply === null || !ctx.reply[0];
+        if (undone) throw new Error("artery: rolling back");
+      });
+    } catch (e) {
+      if (!undone) throw ran ? new Error(`its writes couldn't be committed: ${e?.message ?? e}`) : e;
+    } finally {
+      ctx.sync = ctx.atomic = ctx.rollback = false;
+    }
+  }
+
   // A call to a Durable Object, inside it: runs the module's artery_object on a pooled
-  // instance, always under JSPI (its storage is synchronous, but alarms and calls out wait).
-  // Answers [ok, JSON text or reason].
+  // instance, under JSPI (its storage is synchronous, but alarms and calls out wait) unless the
+  // operation is @artery.atomic. Answers [ok, JSON text or reason].
   async function object(state, env, binding, name, op, args) {
     const it = pool.pop() ?? instantiate();
     const ex = it.inst.exports;
@@ -859,22 +916,30 @@ export function blood(module, options = {}) {
     ctx.object = { state, binding, name, id };
     ctx.reply = null;
     ctx.pending = null;
-    let ok = false, p = 0, size = 0;
+    let ok = false, p = 0, size = 0, why = `${binding}.${op} trapped`;
     try {
+      const atomic = isAtomic(it, binding, name, id, op);
       let used;
       [p, size, used] = writeStrings(ex, [binding, name, id, op, args]);
-      await it.object(p, used);
+      if (atomic) atomically(it, state.storage, p, used);
+      else await it.object(p, used);
       ex.blood_free(p, size);
       ok = ctx.reply !== null;
     } catch (e) {
-      console.error(`artery: ${binding} ${op} trapped:`, e?.message ?? e, trapMessage(it.inst));
+      if (waited(e)) {
+        why = `${binding}.${op} is @artery.atomic, so it can't wait, but it called something that does (KV, D1, R2, fetch, an alarm or another object, say); it was rolled back`;
+        console.error(`artery: ${why}`);
+      } else {
+        if (ctx.reply !== null) why = `${binding}.${op}: ${e?.message ?? e}`;
+        console.error(`artery: ${binding} ${op} trapped:`, e?.message ?? e, trapMessage(it.inst));
+      }
     }
     const reply = ctx.reply;
     ctx.env = null;
     ctx.object = null;
     ctx.reply = null;
     if (ok && reuse && pool.length < POOL_MAX && ex.memory.buffer.byteLength <= MEMORY_MAX) pool.push(it);
-    return ok ? reply : [false, `${binding}.${op} trapped`];
+    return ok ? reply : [false, why];
   }
 
   // The class a Worker exports for a Durable Object: `class Room extends handle.objectClass(DurableObject, "ROOMS")`.
