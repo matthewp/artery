@@ -4,7 +4,14 @@ What changed in each release of [`artery-workers`](https://www.npmjs.com/package
 newest first. Artery is pre-alpha: until 1.0, any 0.x release may change the API. The same notes
 are on the site's [Releases](https://artery.matthew-51c.workers.dev/releases) page.
 
-## Unreleased
+## 0.2.0 (2026-12-25)
+
+Faster requests, typed database rows, a start-up hook for Durable Objects and cheaper
+broadcasts. Nothing in the 0.1 API was removed or renamed.
+
+**Upgrading:** `npm install artery-workers@latest` (a `^0.1.0` range won't pick up 0.2), then
+`npx artery test` and `npx artery build` (or `deploy`). Apps must be built again: the module and
+the shim have to come from the same version.
 
 - **Rows.** D1 services and Durable Objects can declare `rows(sql, params) -> artery.Rows`
   (`room.rows(..)` inside an object): the column names once, then the values, read in place with
@@ -25,16 +32,12 @@ are on the site's [Releases](https://artery.matthew-51c.workers.dev/releases) pa
   binaryen's `wasm-opt -O2` when it's installed (`npm install -D binaryen`, or on `PATH`;
   `ARTERY_WASM_OPT` names another, or `0` turns it off). Without it the build is as before.
   `--debug` and `artery dev` skip both.
-- **Less work per request.** A route that doesn't wait on a binding is decoded once and answered
-  in a single call into the module, without a promise; responses build their headers as a plain
-  object; D1 and SQL results cross in a leaner format, all of their text encoded at once; template
-  escaping is table-driven; literal route patterns match without splitting the path.
-- **The warm-up keeps its instance.** The instance the shim warms up when a Worker loads now
-  serves the first request, where it used to be dropped (a Worker refuses the `Response` with a
-  body the warm-up built at load), leaving the first request, and the first event of every
-  Durable Object, to make another. An app with a catch-all route gets its warm-up back too.
-- Apps built with an earlier `artery` need `artery build` again (the module and the shim must
-  come from the same version, as always).
+- **Less work per request.** A route that doesn't wait on a binding is answered in a single call
+  into the module, without a promise; response headers, D1 and SQL results cross more cheaply;
+  template escaping and literal route patterns are faster.
+- **A faster first request.** The instance a Worker warms up when it loads now serves the first
+  request (and the first event of each Durable Object) instead of being thrown away, and apps
+  with a catch-all route are warmed up too.
 
 ## 0.1.0 (2026-12-23)
 

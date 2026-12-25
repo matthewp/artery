@@ -8,6 +8,18 @@ namespace site
     <p class="lede">What changed in each version of <code>artery-workers</code>, newest first.</p>
     <p>Artery is pre-alpha: until 1.0, any 0.x release may change the API. To upgrade an app, see <a href="/start#upgrading">Upgrading</a>. Every version is on <a href="https://www.npmjs.com/package/artery-workers?activeTab=versions">npm</a>, and the full list of changes is in <a href="https://github.com/matthewp/artery/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 
+    <h2 id="v0.2.0">0.2.0 <span class="badge">2026-12-25</span></h2>
+    <p>Faster requests, typed database rows, a start-up hook for Durable Objects and cheaper broadcasts. Nothing in the 0.1 API was removed or renamed.</p>
+    <p><strong>Upgrading:</strong> run <code>npm install artery-workers@latest</code> (a <code>^0.1.0</code> range won't pick up 0.2), then <code>npx artery test</code> and build or deploy again: the module and the shim have to come from the same version.</p>
+    <ul>
+      <li><strong>Rows.</strong> D1 services and Durable Objects can declare <code>rows(sql, params) -&gt; artery.Rows</code>: the column names once, then the values, read in place. <code>@derive(artery.FromRow)</code> maps rows onto a struct by field name, with <code>rows.all()</code> and <code>rows.first()</code>; a missing column, an unexpected null or the wrong type fails with an <code>artery.BindingError</code> naming the field. See <a href="/reference">the reference</a>.</li>
+      <li><strong><code>init</code> for Durable Objects.</strong> An optional reserved operation, <code>fn init(obj: artery.Durable)</code>, runs once each time an object starts, before any call, alarm or WebSocket event. The place for <code>CREATE TABLE IF NOT EXISTS</code>.</li>
+      <li><strong>Broadcasting</strong> is one call however many sockets are open, with two variants: <code>room.broadcast_except(socket, text)</code> and <code>room.broadcast_tagged(tag, text)</code>, for sockets accepted with the new <code>artery.websocket_tagged(room, tags)</code>.</li>
+      <li><strong>Smaller builds.</strong> <code>artery build</code> and <code>deploy</code> minify the JavaScript shim and run binaryen's <code>wasm-opt -O2</code> when it's installed (<code>npm install -D binaryen</code>).</li>
+      <li><strong>Less work per request.</strong> A route that doesn't wait on a binding is answered in a single call into the module, without a promise; response headers, D1 and SQL results cross more cheaply.</li>
+      <li><strong>A faster first request.</strong> The instance a Worker warms up when it loads now serves the first request, and the first event of each Durable Object.</li>
+    </ul>
+
     <h2 id="v0.1.0">0.1.0 <span class="badge">2026-12-23</span></h2>
     <p>The first release.</p>
     <ul>
