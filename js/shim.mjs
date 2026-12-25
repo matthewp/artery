@@ -613,7 +613,7 @@ export function blood(module, options = {}) {
         const st = storage(ctx, text(wp, wn));
         if (typeof st === "string") { hold(st); return -2; }
         const c = ctx.cursors?.get(id >>> 0);
-        if (!c || c.stats) { hold("that SQL cursor isn't open (a cursor ends with sql_close or the call that opened it)"); return -2; }
+        if (!c || c.stats) { hold("that SQL cursor isn't open (a cursor ends with sql_close, delete_all, or the call that opened it)"); return -2; }
         if (c.error !== null) { hold(c.error); return -2; }
         const rowCap = maxRows >>> 0, byteCap = maxBytes >>> 0;
         if (!rowCap || !byteCap) { hold("sql_next needs max_rows and max_bytes of at least 1"); return -2; }
@@ -652,6 +652,20 @@ export function blood(module, options = {}) {
         if (!c) { hold("that SQL cursor isn't from this call"); return -2; }
         try { const s = closeCursor(c); return hold(new Out(16).u64(s.read).u64(s.written).done()); } catch (e) { hold(String(e?.message ?? e)); return -2; }
       },
+      // Everything the object stores: its alarm (which deleteAll() leaves alone before
+      // compatibility date 2026-02-24), then its SQL tables and key-value pairs.
+      artery_st_delete_all: io(async (wp, wn) => {
+        const st = storage(ctx, text(wp, wn));
+        if (typeof st === "string") { hold(st); return -2; }
+        const state = ctx.object.state;
+        try {
+          closeCursors(ctx);
+          await st.deleteAlarm();
+          await st.deleteAll();
+          wiped.add(state);
+          return 0;
+        } catch (e) { hold(String(e?.message ?? e)); return -2; }
+      }),
       artery_st_alarm_set: io(async (wp, wn, ms, relative) => {
         const st = storage(ctx, text(wp, wn));
         if (typeof st === "string") { hold(st); return -2; }
@@ -778,6 +792,10 @@ export function blood(module, options = {}) {
     if (ctx.cursors !== null) for (const c of ctx.cursors.values()) if (!c.stats && !c.done && c.cur.rowsWritten > 0) return true;
     return false;
   }
+
+  // Objects emptied by delete_all, whose artery_meta table (their name) and whatever their init
+  // made went with the rest (see arteryWiped).
+  const wiped = new WeakSet();
 
   // Each request served gets a handle, the number its artery.Request looks headers up by.
   let lastHandle = 0;
@@ -1057,6 +1075,12 @@ export function blood(module, options = {}) {
   function remembered(st) {
     try { return st.sql.exec("SELECT v FROM artery_meta WHERE k = 'name'").raw().next().value?.[0]; } catch { return undefined; }
   }
+  function remember(st, name) {
+    try {
+      st.sql.exec("CREATE TABLE IF NOT EXISTS artery_meta (k TEXT PRIMARY KEY, v TEXT)");
+      st.sql.exec("INSERT OR IGNORE INTO artery_meta (k, v) VALUES ('name', ?)", name);
+    } catch {}
+  }
   // Whether each class has an `init` operation: unknown until its first object starts.
   const hasInit = new Map();
   const NO_INIT = "no operation `init`";
@@ -1081,20 +1105,26 @@ export function blood(module, options = {}) {
         this.arteryStarted = started.then(() => { this.arteryStarted = STARTED; }, (e) => { this.arteryStarted = null; throw e; });
         return this.arteryStarted;
       }
+      // After delete_all, before the next event: what `init` made went with everything else, so
+      // the object starts again (init runs once more), and so did artery_meta, so the name is
+      // written again where the runtime doesn't know it.
+      arteryWiped() {
+        if (!wiped.delete(this.ctx)) return;
+        this.arteryStarted = null;
+        if (!this.ctx.id.name && this.arteryName) remember(this.ctx.storage, this.arteryName);
+      }
       async artery(op, args, name) {
+        this.arteryWiped();
         let known = this.ctx.id.name ?? this.arteryName;
         if (name && !known) {
           this.arteryName = known = name;
-          try {
-            const st = this.ctx.storage;
-            st.sql.exec("CREATE TABLE IF NOT EXISTS artery_meta (k TEXT PRIMARY KEY, v TEXT)");
-            st.sql.exec("INSERT OR IGNORE INTO artery_meta (k, v) VALUES ('name', ?)", name);
-          } catch {}
+          remember(this.ctx.storage, name);
         }
         try { if (this.arteryStarted !== STARTED) await this.arteryReady(name || known || ""); } catch (e) { return [false, String(e?.message ?? e)]; }
         return object(this.ctx, this.env, binding, name || known || "", op, args);
       }
       async alarm() {
+        this.arteryWiped();
         const name = this.ctx.id.name ?? this.arteryName ?? remembered(this.ctx.storage) ?? "";
         if (this.arteryStarted !== STARTED) await this.arteryReady(name);
         const [ok, out] = await object(this.ctx, this.env, binding, name, "alarm", "");
@@ -1108,6 +1138,7 @@ export function blood(module, options = {}) {
         if ((request.headers.get("upgrade") ?? "").toLowerCase() !== "websocket") {
           return new Response("Upgrade Required\n", { status: 426 });
         }
+        this.arteryWiped();
         const name = decodeURIComponent(request.headers.get("x-artery-name") ?? "") || (this.ctx.id.name ?? "");
         try { if (this.arteryStarted !== STARTED) await this.arteryReady(name); } catch (e) {
           console.error(`artery: ${e?.message ?? e}`);
@@ -1135,6 +1166,7 @@ export function blood(module, options = {}) {
         await this.socketEvent(a.name ?? "", "on_close", [{ id: a.sid }, 1006, "error"]);
       }
       async socketEvent(name, op, args) {
+        this.arteryWiped();
         try { if (this.arteryStarted !== STARTED) await this.arteryReady(name); } catch (e) { console.error(`artery: ${e?.message ?? e}; ${op} didn't run`); return; }
         const [ok, out] = await object(this.ctx, this.env, binding, name, op, args.map((x) => JSON.stringify(x)).join("\n"));
         if (!ok && out !== `no operation \`${op}\``) console.error(`artery: ${binding} ${op}: ${out}`);

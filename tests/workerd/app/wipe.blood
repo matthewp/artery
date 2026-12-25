@@ -1,0 +1,58 @@
+namespace wk
+
+@derive(artery.DurableObject) @artery.binding("WIPE")
+pub service wk.Wipe {
+    /// A table, a key and an alarm in `ms`.
+    fn fill(o: artery.Durable, ms: u64) fails { artery.BindingError };
+    fn clear(o: artery.Durable) fails { artery.BindingError };
+    /// Writes a key, then calls delete_all.
+    @artery.atomic
+    fn clear_atomic(o: artery.Durable) -> str fails { artery.BindingError };
+    /// The key, and whether an alarm is set.
+    fn look(o: artery.Durable) -> Vec<str> fails { artery.BindingError };
+    fn alarm(o: artery.Durable) fails { artery.BindingError };
+    /// Makes the table `note` writes to, and counts its runs in a key.
+    fn init(o: artery.Durable) fails { artery.BindingError };
+    /// A row in init's table; answers how many it holds and how many times init has run since
+    /// the object's storage was last emptied.
+    fn note(o: artery.Durable, text: str) -> Vec<u64> fails { artery.BindingError };
+}
+
+pub layer wk.Wipe.Live: wk.Wipe needs { artery.Storage } {
+    fn fill(o: artery.Durable, ms: u64) fails { artery.BindingError } {
+        let _ = o.exec("CREATE TABLE t (x)", [])?
+        let _ = o.exec("INSERT INTO t VALUES (randomblob(200000))", [])?
+        o.put("k", "v")?
+        o.set_alarm_in(ms)?
+    }
+    fn clear(o: artery.Durable) fails { artery.BindingError } {
+        o.delete_all()?
+    }
+    fn clear_atomic(o: artery.Durable) -> str fails { artery.BindingError } {
+        o.put("k", "changed")?
+        try { o.delete_all()?; "it ran" } catch { artery.BindingError { reason, .. } => "caught: $reason" }
+    }
+    fn look(o: artery.Durable) -> Vec<str> fails { artery.BindingError } {
+        [o.get("k")? ?? "none", if o.alarm_at()? is .None { "no alarm" } else { "alarm" }]
+    }
+    fn alarm(o: artery.Durable) fails { artery.BindingError } {
+        o.put("rang", o.name)?
+    }
+    fn init(o: artery.Durable) fails { artery.BindingError } {
+        let _ = o.exec("CREATE TABLE IF NOT EXISTS notes (text TEXT)", [])?
+        let runs: u64 = inits(o)?
+        o.put("inits", "${runs + 1}")?
+    }
+    fn note(o: artery.Durable, text: str) -> Vec<u64> fails { artery.BindingError } {
+        let _ = o.exec("INSERT INTO notes VALUES (?)", [artery.Value.Text { value: text.clone() }])?
+        let n: i64 = o.sql("SELECT count(*) AS n FROM notes", [])?[0].int("n")
+        let runs: u64 = inits(o)?
+        [n.to_u64(), runs]
+    }
+}
+
+/// How many times init has run since the storage was last emptied (it counts in a key).
+priv fn inits(o: artery.Durable) -> u64 needs { artery.Storage } fails { artery.BindingError } {
+    let v: str = o.get("inits")? ?? "0"
+    try { std.num.parse_u64(v)? } catch { std.Overflow { .. } | std.Malformed { .. } => 0 }
+}

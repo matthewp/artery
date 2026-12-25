@@ -29,6 +29,10 @@ export const sabotages = {
   // A page brings the whole result, as sql() does.
   "no-row-cap": [["if (n === rowCap) break;", "if (n === 100000) break;"]],
   "no-byte-cap": [["if (body.n + c.held.length > byteCap)", "if (false)"]],
+  "keep-alarm": [["await st.deleteAlarm();", ""]],
+  "keep-data": [["await st.deleteAll();", ""]],
+  // After delete_all the object carries on as started: init doesn't run again.
+  "no-restart": [["this.arteryStarted = null;\n        if (!this.ctx.id.name", "if (!this.ctx.id.name"]],
   // The object's name isn't known to the runtime (ctx.id.name), as in older ones.
   "no-id-name": [["this.ctx.id.name", "undefined"]],
 };
@@ -63,7 +67,7 @@ const probed = (Base) => class extends Base {
   stats() { return handle.stats(); }
   asked() { return globalThis.arteryAsked; }
 };
-export const Atomic = probed(app.Atomic), Cursor = probed(app.Cursor);
+export const Atomic = probed(app.Atomic), Cursor = probed(app.Cursor), Wipe = probed(app.Wipe);
 export default { async fetch(request, env, ctx) {
   const { cls, name, how, args } = await request.json();
   const stub = ctx.exports[cls].getByName(name);
@@ -77,7 +81,7 @@ export async function start({ sabotage = process.env.SABOTAGE, compatibilityDate
   if (r.status !== 0) throw new Error(`artery build: ${r.stdout}${r.stderr}`);
   const file = (f, enc) => fs.readFileSync(path.join(here, "build", f), enc);
   const exports = {};
-  for (const cls of ["Atomic", "Cursor"]) exports[cls] = { type: "durable-object", storage: "sqlite" };
+  for (const cls of ["Atomic", "Cursor", "Wipe"]) exports[cls] = { type: "durable-object", storage: "sqlite" };
   const mf = new Miniflare({ workers: [{ config: {
     name: "wk", compatibilityDate, exports,
     manifest: { mainModule: "index.js", modules: {

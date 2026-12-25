@@ -44,7 +44,7 @@
 ///
 /// What it wrote (SQL and key-value) is kept if it answers, and undone if it fails or traps, or
 /// if it called `bank.rollback()`, which still lets it answer. A SQL error it catches undoes only
-/// that statement. It can't wait on anything: KV, D1, R2, fetch, alarms and calls to
+/// that statement. It can't wait on anything: KV, D1, R2, fetch, alarms, `delete_all` and calls to
 /// other objects make the call fail, undone. WebSocket messages it sent are not taken back.
 /// `init` can be atomic too: then the object starts with all of it or none.
 ///
@@ -201,6 +201,10 @@ pub service artery.Storage {
     fn sql_next(obj: artery.Durable, cursor: artery.SqlCursor, max_rows: u64, max_bytes: u64) -> artery.SqlPage fails { artery.BindingError };
     /// Ends the statement, read to its end or not. Closing twice answers the same counts.
     fn sql_close(obj: artery.Durable, cursor: artery.SqlCursor) -> artery.SqlStats fails { artery.BindingError };
+    /// Erases everything the object stores: SQL tables, keys and the alarm. It waits, so not in
+    /// an `@artery.atomic` operation. The object's `init` runs again before its next event, to
+    /// make again what it makes.
+    fn delete_all(obj: artery.Durable) fails { artery.BindingError };
     /// The alarm, at `at_ms` (milliseconds since the epoch), replacing any other.
     fn set_alarm(obj: artery.Durable, at_ms: u64) fails { artery.BindingError };
     /// The alarm, `delay_ms` from now.
@@ -245,6 +249,9 @@ pub fn artery.Durable.sql_next(o: artery.Durable, cursor: artery.SqlCursor, max_
 pub fn artery.Durable.sql_close(o: artery.Durable, cursor: artery.SqlCursor) -> artery.SqlStats needs { artery.Storage } fails { artery.BindingError } {
     artery.Storage.sql_close(o, cursor)?
 }
+pub fn artery.Durable.delete_all(o: artery.Durable) needs { artery.Storage } fails { artery.BindingError } {
+    artery.Storage.delete_all(o)?
+}
 pub fn artery.Durable.set_alarm(o: artery.Durable, at_ms: u64) needs { artery.Storage } fails { artery.BindingError } {
     artery.Storage.set_alarm(o, at_ms)?
 }
@@ -267,7 +274,7 @@ pub service artery.StorageControl {
     fn answer_sql(query: str, rows: Vec<artery.Row>);
     fn sql_log() -> Vec<str>;
     /// What `database_size` answers for `obj` from now on (until then, the bytes of its keys and
-    /// values).
+    /// values; `delete_all` goes back to that).
     fn set_database_size(obj: artery.Durable, bytes: u64);
     /// Whether an operation on `obj` called `rollback()` since the last time this was asked.
     fn rolled_back(obj: artery.Durable) -> bool;
@@ -430,6 +437,20 @@ pub layer artery.Storage.Memory: artery.Storage, artery.StorageControl {
             for c in st.cursors { if c.open && c.owner == obj.key() { n += 1 } }
         }
         n
+    }
+    /// The object's keys, alarm, set size and cursors. The canned SQL answers stay: they are the
+    /// test's, not the object's.
+    fn delete_all(obj: artery.Durable) fails { artery.BindingError } {
+        std.sync.Shared.with_mutex<StorageState, ()>(state) { mut st =>
+            st.values.insert(obj.key(), Map.new())
+            let alarms: Map<str, u64> = Map.new()
+            for k in st.alarms.keys() { if k != obj.key() { alarms.insert(k.clone(), st.alarms.lookup(k) ?? 0) } }
+            st.alarms = alarms
+            let sizes: Map<str, u64> = Map.new()
+            for k in st.sizes.keys() { if k != obj.key() { sizes.insert(k.clone(), st.sizes.lookup(k) ?? 0) } }
+            st.sizes = sizes
+            for i in 0..st.cursors.len() { if st.cursors[i].owner == obj.key() { st.cursors[i].open = false } }
+        }
     }
     fn set_alarm(obj: artery.Durable, at_ms: u64) fails { artery.BindingError } {
         std.sync.Shared.with_mutex<StorageState, ()>(state) { mut st => st.alarms.insert(obj.key(), at_ms) }

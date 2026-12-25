@@ -103,6 +103,7 @@ pub service artery.ObVault {
     @artery.atomic
     fn dry_run(vault: artery.Durable, value: str) -> str fails { artery.BindingError };
     fn size(vault: artery.Durable) -> u64 fails { artery.BindingError };
+    fn clear(vault: artery.Durable) fails { artery.BindingError };
 }
 
 pub layer artery.ObVault.Live: artery.ObVault needs { artery.Storage } {
@@ -119,6 +120,9 @@ pub layer artery.ObVault.Live: artery.ObVault needs { artery.Storage } {
     }
     fn size(vault: artery.Durable) -> u64 fails { artery.BindingError } {
         vault.database_size()?
+    }
+    fn clear(vault: artery.Durable) fails { artery.BindingError } {
+        vault.delete_all()?
     }
 }
 
@@ -149,6 +153,22 @@ test "database_size counts what the memory storage holds, or answers what a test
         artery.StorageControl.set_database_size(a, 1000000)
         assert artery.ObVault.size(a)? == 1000000
         assert artery.ObVault.size(artery.ObVault.named("b"))? == 0
+    }
+}
+
+test "delete_all empties one object: its keys, alarm and size" {
+    provide { artery.Testing, artery.ObVault.Live } {
+        let a = artery.ObVault.named("a")
+        let b = artery.ObVault.named("b")
+        for o in [a.clone(), b.clone()] {
+            artery.ObVault.put(o, "kept")?
+            artery.Storage.set_alarm(o, 5)?
+        }
+        artery.StorageControl.set_database_size(a, 99)
+        artery.ObVault.clear(a)?
+        assert artery.ObVault.read(a)? == "" && artery.ObVault.size(a)? == 0
+        assert artery.StorageControl.alarm_of(a) is .None
+        assert artery.ObVault.read(b)? == "kept" && artery.StorageControl.alarm_of(b) == .Some(5)
     }
 }
 
