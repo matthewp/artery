@@ -4,26 +4,34 @@ What changed in each release of [`artery-workers`](https://www.npmjs.com/package
 newest first. Artery is pre-alpha: until 1.0, any 0.x release may change the API. The same notes
 are on the site's [Releases](https://artery.blood.gives/releases) page.
 
-## Unreleased
+## 0.4.0 (2026-12-27)
+
+Apps build with Vite and the Cloudflare Vite plugin, not Wrangler. Nothing in the Blood API changed.
+
+**Upgrading:** `npm install artery-workers@latest` (a `^0.3.0` range won't pick up 0.4), then, in
+the app:
+
+```sh
+npm uninstall wrangler
+npm install -D vite @cloudflare/vite-plugin@2 cf@latest
+```
+
+Run `npx artery dev` or `npx artery deploy` once: it writes `vite.config.ts` if the app doesn't
+have one (commit it). Move any static files into `public/`. A `wrangler.config.ts` and a
+`.wrangler/` folder can be deleted. Then `npx artery test` and build or deploy again: the module
+and the shim have to come from the same version.
 
 - **Apps build with Vite, not Wrangler.** `cf` now builds and serves an Artery app with Vite and
   the [Cloudflare Vite plugin](https://developers.cloudflare.com/workers/vite-plugin/), so the
   only config is `cloudflare.config.ts`, plus a `vite.config.ts` that never needs changing (Vite
-  looks for one in the project, and it puts Artery's plugin next to Cloudflare's). Static files go
-  in `public/` and are served before the app, with `public/_headers` for their headers; no other
-  setting is needed. The Worker's JavaScript is minified by the Vite build, so `artery build`
-  leaves `build/shim.mjs` as it is.
-
-  **Upgrading:** in the app,
-
-  ```sh
-  npm uninstall wrangler
-  npm install -D vite @cloudflare/vite-plugin@2 cf@latest
-  ```
-
-  then run `npx artery dev` or `npx artery deploy` once: it writes `vite.config.ts` if the app
-  doesn't have one (commit it). A `wrangler.config.ts` and a `.wrangler/` folder can go. Without
-  the Vite plugin in `package.json`, `artery dev` and `artery deploy` stop and say what to install.
+  looks for one in the project, and it puts Artery's plugin next to Cloudflare's, from the new
+  `artery-workers/vite` export). New apps from `artery new` come with it.
+- **Static files go in `public/`** and are served before the app, with `public/_headers` for
+  their headers; no other setting is needed.
+- The Worker's JavaScript is minified by the Vite build, so `artery build` leaves
+  `build/shim.mjs` as it is.
+- Without the Vite plugin in `package.json`, `artery dev` and `artery deploy` stop and say what to
+  install, and they point out a leftover `wrangler.config.ts`.
 
 ## 0.3.0 (2026-12-25)
 

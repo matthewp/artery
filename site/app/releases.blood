@@ -8,6 +8,16 @@ namespace site
     <p class="lede">What changed in each version of <code>artery-workers</code>, newest first.</p>
     <p>Artery is pre-alpha: until 1.0, any 0.x release may change the API. To upgrade an app, see <a href="/start#upgrading">Upgrading</a>. Every version is on <a href="https://www.npmjs.com/package/artery-workers?activeTab=versions">npm</a>, and the full list of changes is in <a href="https://github.com/matthewp/artery/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 
+    <h2 id="v0.4.0">0.4.0 <span class="badge">2026-12-27</span></h2>
+    <p>Apps build with Vite and the Cloudflare Vite plugin, not Wrangler. Nothing in the Blood API changed.</p>
+    <p><strong>Upgrading:</strong> run <code>npm install artery-workers@latest</code> (a <code>^0.3.0</code> range won't pick up 0.4), then <code>npm uninstall wrangler</code> and <code>npm install -D vite @cloudflare/vite-plugin@2 cf@latest</code>. Run <code>npx artery dev</code> or <code>npx artery deploy</code> once: it writes <code>vite.config.ts</code> if the app doesn't have one (commit it). Move any static files into <code>public/</code>, and delete <code>wrangler.config.ts</code> and the <code>.wrangler/</code> folder. Then <code>npx artery test</code> and build or deploy again: the module and the shim have to come from the same version.</p>
+    <ul>
+      <li><strong>Apps build with Vite, not Wrangler.</strong> <code>cf</code> builds and serves an Artery app with Vite and the <a href="https://developers.cloudflare.com/workers/vite-plugin/">Cloudflare Vite plugin</a>. The only config is <code>cloudflare.config.ts</code>, plus a <code>vite.config.ts</code> that never needs changing: it puts Artery's plugin, from the new <code>artery-workers/vite</code> export, next to Cloudflare's. New apps from <code>artery new</code> come with it.</li>
+      <li><strong>Static files go in <code>public/</code></strong> and are served before the app, with <code>public/_headers</code> for their headers; no other setting is needed.</li>
+      <li>The Worker's JavaScript is minified by the Vite build, so <code>artery build</code> leaves <code>build/shim.mjs</code> as it is.</li>
+      <li>Without the Vite plugin in <code>package.json</code>, <code>artery dev</code> and <code>artery deploy</code> stop and say what to install, and they point out a leftover <code>wrangler.config.ts</code>.</li>
+    </ul>
+
     <h2 id="v0.3.0">0.3.0 <span class="badge">2026-12-25</span></h2>
     <p>More for Durable Object storage: transactions, results read a page at a time, and erasing an object. Thanks to Rafał Krzyważnia (<a href="https://github.com/ribelo">@ribelo</a>) for all three.</p>
     <p><strong>Upgrading:</strong> run <code>npm install artery-workers@latest</code> (a <code>^0.2.0</code> range won't pick up 0.3), then <code>npx artery test</code> and build or deploy again: the module and the shim have to come from the same version. An object operation can no longer be named <code>is_atomic</code>; rename it if you had one.</p>
