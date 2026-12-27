@@ -2,7 +2,8 @@
 # Builds the site on a machine with nothing but Node: Cloudflare Workers Builds runs this as the
 # build command (npm run build:ci), then `npx cf deploy` bundles and uploads it.
 #
-# Installs Blood and, when there's no Clang 16+ with wasm-ld, a wasi-sdk Clang, both at the
+# Runs npm install (the build has SKIP_DEPENDENCY_INSTALL set: its own install would be `npm ci`,
+# because of the lockfile at the top of the repo, and the site keeps none). Installs Blood and, when there's no Clang 16+ with wasm-ld, a wasi-sdk Clang, both at the
 # versions in ../tools/toolchain.env and under ~/.blood and ~/.cache/artery-ci (kept if they're
 # already there), then runs `artery build`, which goes through wasm-opt from the binaryen
 # devDependency.
@@ -12,6 +13,8 @@ site=$(cd "$(dirname "$0")/.." && pwd)
 . "$site/../tools/toolchain.env"
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/artery-ci
 mkdir -p "$cache"
+
+(cd "$site" && npm install --no-audit --no-fund)
 
 # Blood
 if ! "$HOME/.blood/bin/blood" --version 2>/dev/null | grep -q "^blood $BLOOD_VERSION "; then

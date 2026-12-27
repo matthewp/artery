@@ -13,14 +13,16 @@ npx artery dev       # http://localhost:8787, rebuilt when app/ changes
 
 The site deploys itself: every push to `main` starts a Cloudflare Workers Build of the Worker
 `artery` (root directory `site`), which runs `npm run build:ci` and then `npx cf deploy`.
-`tools/ci-build.sh` is that build command: on a machine with nothing but Node, it installs Blood
-and, when there's no Clang 16+ with `wasm-ld`, a wasi-sdk Clang, at the versions pinned in
-`../tools/toolchain.env` (CI's `setup-blood` action reads the same file), then runs
-`artery build`, which goes through `wasm-opt` from the `binaryen` devDependency.
+`tools/ci-build.sh` is that build command: on a machine with nothing but Node, it runs
+`npm install` (the build sets `SKIP_DEPENDENCY_INSTALL`, since Cloudflare's own install would be
+`npm ci` against the repo's top-level lockfile), installs Blood and, when there's no Clang 16+
+with `wasm-ld`, a wasi-sdk Clang, at the versions pinned in `../tools/toolchain.env` (CI's
+`setup-blood` action reads the same file), then runs `artery build`, which goes through
+`wasm-opt` from the `binaryen` devDependency.
 
 Builds and their logs: the Worker's Deployments page in the Cloudflare dashboard, or
-`npx cf builds list --worker artery` and
-`npx cf builds logs get <build uuid>`.
+`npx cf builds list --worker a172baa8ac6b4a07a7cc8e4dd45861c7` (the Worker's tag; its name
+returns nothing) and `npx cf builds logs <build uuid>`.
 
 By hand, only if a build can't run: `npm run deploy` (`artery deploy`: build, then `cf deploy`;
 sign in once with `npx cf auth login`). Install `binaryen` first (`npm install`) so the module
