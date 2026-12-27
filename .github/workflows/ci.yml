@@ -44,7 +44,10 @@ jobs:
 
       - name: Site Worker build
         working-directory: site
-        run: npx artery build
+        run: |
+          npx artery build
+          npx cf build
+          test -f .cloudflare/output/v1/workers/default/assets/og.png
 
       - name: Shim tests
         run: ARTERY_TEST_BUILD=site/build node --test js/shim.test.mjs
