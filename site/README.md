@@ -7,8 +7,24 @@ Artery's own site, written in Artery: <https://artery.blood.gives/>, the Worker
 npm install
 npx artery test      # the site's tests, and the samples'
 npx artery dev       # http://localhost:8787, rebuilt when app/ changes
-npx artery deploy    # build and cf deploy (sign in once with npx cf auth login)
 ```
+
+## Deploying
+
+The site deploys itself: every push to `main` starts a Cloudflare Workers Build of the Worker
+`artery` (root directory `site`), which runs `npm run build:ci` and then `npx cf deploy`.
+`tools/ci-build.sh` is that build command: on a machine with nothing but Node, it installs Blood
+and, when there's no Clang 16+ with `wasm-ld`, a wasi-sdk Clang, at the versions pinned in
+`../tools/toolchain.env` (CI's `setup-blood` action reads the same file), then runs
+`artery build`, which goes through `wasm-opt` from the `binaryen` devDependency.
+
+Builds and their logs: the Worker's Deployments page in the Cloudflare dashboard, or
+`npx cf builds list --worker artery` and
+`npx cf builds logs get <build uuid>`.
+
+By hand, only if a build can't run: `npm run deploy` (`artery deploy`: build, then `cf deploy`;
+sign in once with `npx cf auth login`). Install `binaryen` first (`npm install`) so the module
+is optimised.
 
 - `app/site.blood`: the layout every page goes through, the code highlighter, and the routes
   (`site.App`: `/`, `/start`, `/guide`, `/guide/{topic}`, `/reference`, `/releases`, and a 404

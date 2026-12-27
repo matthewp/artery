@@ -114,9 +114,10 @@ changing: `cf` builds and serves the Worker with Vite and the Cloudflare Vite pl
 bundles the WebAssembly module and minifies the JavaScript. Static files go in `public/`, served
 before the app.
 
-`artery build` and `artery deploy` run binaryen's `wasm-opt -O2` when it's installed (`npm
-install -D binaryen`, or `wasm-opt` on your `PATH`); without it they build as before. `--debug`
-keeps Blood's module and its function names.
+`artery build` and `artery deploy` run binaryen's `wasm-opt -O2` when it's installed (apps from
+`artery new` have `binaryen` in their devDependencies; otherwise `npm install -D binaryen`, or
+`wasm-opt` on your `PATH`); without it they build as before. `--debug` keeps Blood's module and
+its function names.
 
 ## This repo
 

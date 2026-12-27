@@ -79,7 +79,9 @@ tokens". Trusted publishing keeps working.
 
 5. Watch it: `gh run watch` (or the Actions tab). When it's done, `npm view artery-workers`
    shows the new version, with provenance on its npm page.
-6. Redeploy the site so the Releases page shows it: `cd site && npm install && npx artery deploy`.
+6. The site redeploys itself: the push to `main` in step 3 started a Cloudflare Workers Build
+   (see `site/README.md`), so the Releases page shows the new version once it finishes. Only if
+   that build failed and can't be rerun, deploy by hand: `cd site && npm install && npm run deploy`.
 
 If the publish step fails with a 404 or "not authorized", check the trusted publisher's
 fields match exactly (user `matthewp`, repo `artery`, `publish.yml`, no environment) and that

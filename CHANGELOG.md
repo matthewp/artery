@@ -4,6 +4,13 @@ What changed in each release of [`artery-workers`](https://www.npmjs.com/package
 newest first. Artery is pre-alpha: until 1.0, any 0.x release may change the API. The same notes
 are on the site's [Releases](https://artery.blood.gives/releases) page.
 
+## Unreleased
+
+- **New apps shrink their module wherever they build.** Apps from `artery new` have `binaryen` in
+  their devDependencies, so `artery build` and `artery deploy` run `wasm-opt` on any machine,
+  including CI, with nothing else to install. In an existing app, `npm install -D binaryen` does
+  the same.
+
 ## 0.4.0 (2026-12-27)
 
 Apps build with Vite and the Cloudflare Vite plugin, not Wrangler. Nothing in the Blood API changed.
