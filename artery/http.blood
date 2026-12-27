@@ -199,7 +199,7 @@ pub fn artery.Request.cookie(r: artery.Request, name: str) -> Option<str> needs 
 /// fetched from JavaScript now. A string comes back exactly as Cloudflare gave it, so
 /// `"UNK"` stays `.Some("UNK")`; a number or boolean as JavaScript writes it (`"13335"`,
 /// `"true"`); a missing key, an object or array value, or a request with no `cf` at all
-/// (`wrangler dev` may give none, nor does a request built in Blood) is `.None`.
+/// (a local dev server may give none, nor does a request built in Blood) is `.None`.
 pub fn artery.Request.cf(r: artery.Request, name: str) -> Option<str> needs { artery.RequestData } {
     if r.cf_values.get(name) is .Some(v) { return .Some(v) }
     if r.handle.id == 0 { return .None }

@@ -529,8 +529,8 @@ call in `provide { chat.Room.Stub } { .. }` and add `artery.ObjectHost` to the l
 
 | Command | Does |
 |---|---|
-| `artery new <dir>` | copies `template/`: `app/` (package, routes + layer + templates, tests), `workspace.blood`, `cloudflare.config.ts`, `package.json` |
-| `artery build [--debug]` (`--debug` keeps function names for profiles) | `build/app.wasm`, `build/shim.mjs`, `build/worker.js` (the config's entrypoint); a release build also runs `wasm-opt -O2` when it's installed and minifies the shim |
+| `artery new <dir>` | copies `template/`: `app/` (package, routes + layer + templates, tests), `workspace.blood`, `cloudflare.config.ts`, `vite.config.ts`, `package.json` |
+| `artery build [--debug]` (`--debug` keeps function names for profiles) | `build/app.wasm`, `build/shim.mjs`, `build/worker.js` (the config's entrypoint); a release build also runs `wasm-opt -O2` when it's installed |
 | `artery test [args]` | `blood test <app package>`, natively |
 | `artery dev [args]` | build, then `cf dev` (local workerd with every binding simulated); rebuilds when `app/**/*.blood` changes, and on a compile error prints it and keeps serving the last good build |
 | `artery deploy [args]` | build, then `cf deploy` |
@@ -538,8 +538,19 @@ call in `provide { chat.Room.Stub } { .. }` and add `artery.ObjectHost` to the l
 How an app is put together:
 
 - `package.json` has `"artery": { "package": "hello", "app": "hello.App", "layer": "hello.App.Live" }`
-  and dev dependencies on `artery` (`file:` this checkout for now), `cf`, and `wrangler` (cf dev
-  needs a dev server installed in the project).
+  and dev dependencies on `artery-workers`, `cf`, `vite` and `@cloudflare/vite-plugin` (2.x).
+- cf builds and serves the Worker with Vite: it runs `vite`/`vite build` when the project has a
+  `vite.config.ts`, and the Cloudflare Vite plugin there reads `cloudflare.config.ts` (without the
+  plugin in package.json, cf would build with Wrangler; no Artery app does). Vite finds its config
+  only in the project root and `cf build`/`deploy` take no `--config`, so every app has a
+  `vite.config.ts`: `plugins: [artery(), cloudflare()]`, written by `artery new` (and by
+  `artery dev`/`deploy` if it's missing). `artery()` (`artery-workers/vite`, js/vite.mjs) minifies
+  the Worker's bundle (Vite leaves server builds unminified) and fails early when `build/worker.js`
+  hasn't been built. The plugin bundles `import app from "./app.wasm"` as a WebAssembly module
+  (emitted as `assets/app-<hash>.wasm` next to `index.js`); static assets are Vite's client
+  output, i.e. `public/`, served before the Worker with `public/_headers` honoured. Under
+  `cf dev`, a rebuilt `build/app.wasm` restarts the Worker (`[vite] server restarted`); Vite's dev
+  server serves `public/` itself, so `_headers` only applies to builds (`vite preview`, deploys).
 - `.artery/artery` and `.artery/artery_host` are **copies** of the framework's packages, synced on
   every command. Blood refuses symlinked package folders ("a package path is a real directory
   inside the checkout") and a `.Path` dependency must be a workspace member, so a copy it is.
@@ -551,8 +562,8 @@ How an app is put together:
 - Bindings and variables live in `cloudflare.config.ts`, read by cf for both dev and deploy.
 - **Smaller bundles.** A release build (`artery build`, `artery deploy`) runs binaryen's
   `wasm-opt -O2` over the module, with Blood's features named (`--enable-bulk-memory`,
-  `--enable-simd` and others: the module has no features section), and minifies the shim with
-  the esbuild that wrangler brings. `wasm-opt` is looked for in `ARTERY_WASM_OPT` (a path, or
+  `--enable-simd` and others: the module has no features section); the JavaScript is minified
+  by cf's Vite build (`artery()` above). `wasm-opt` is looked for in `ARTERY_WASM_OPT` (a path, or
   `0` for off), then the app's `node_modules/.bin` (`npm install -D binaryen`), then `PATH`;
   without it, or if it fails, the build says so and keeps Blood's module. It's not a dependency
   of `artery-workers`: npm's `binaryen` is 114 MB unpacked and its JavaScript `wasm-opt` takes

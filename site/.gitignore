@@ -3,5 +3,4 @@ build/
 .artery/
 .blood/
 .cloudflare/
-.wrangler/
 package-lock.json

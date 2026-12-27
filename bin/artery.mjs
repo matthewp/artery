@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // The artery CLI: Cloudflare Workers in Blood. A project is a Blood workspace whose app
 // package (app/) depends on Artery's `artery` package; this tool copies the framework into
-// .artery/, writes the Worker's wasm entry, builds, and hands off to `cf` for dev and deploy.
+// .artery/, writes the Worker's wasm entry, builds, and hands off to `cf` for dev and deploy,
+// which bundles and serves the Worker with Vite and the Cloudflare Vite plugin.
 
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -17,12 +18,13 @@ Usage:
   artery new <dir> [--local]
                          Make a new app (--local: depend on this checkout, not the npm release)
   artery build [--debug] Build build/app.wasm and build/worker.js (through wasm-opt when it's
-                         installed, shim minified; --debug keeps names, for profiles)
+                         installed; --debug keeps names, for profiles)
   artery test [args]     Run the app's tests natively (blood test)
   artery dev [args]      Build, run cf dev, rebuild when app/ changes
   artery deploy [args]   Build, then cf deploy
 
-The app's names are in package.json: "artery": { "package", "app", "layer" }.
+The app's names are in package.json: "artery": { "package", "app", "layer" }. cf builds the
+Worker with Vite (vite.config.ts: artery() and cloudflare()); static files go in public/.
 Needs blood (~/.blood/bin) and Clang 16+ on PATH, or BLOOD and BLOOD_CC set. wasm-opt
 (binaryen) is optional: on PATH, in node_modules/.bin, or ARTERY_WASM_OPT (0 turns it off).
 `;
@@ -164,7 +166,8 @@ function objectClasses(services, cfg) {
 }
 
 // The Worker's KV, R2 and D1 bindings by name ({ NAME: "kv" | "r2" | "d1" }) from
-// cloudflare.config.{ts,mts,js,mjs} or wrangler.{json,jsonc,toml}, or null if there's no config.
+// cloudflare.config.{ts,mts,js,mjs}, or null if there's no config. A project that still has only
+// a wrangler.{json,jsonc,toml} (from before cloudflare.config.ts) is read too, for the check.
 async function configBindings(root) {
 	for (const f of ["cloudflare.config.ts", "cloudflare.config.mts", "cloudflare.config.js", "cloudflare.config.mjs"]) {
 		const file = path.join(root, f);
@@ -227,7 +230,7 @@ async function configBindings(root) {
 async function checkBindings(root, services, objects = []) {
 	if (!services.length) return;
 	const cfg = await configBindings(root);
-	if (!cfg) { console.error("artery: no cloudflare.config.ts or wrangler config found; not checking binding names"); return; }
+	if (!cfg) { console.error("artery: no cloudflare.config.ts found; not checking binding names"); return; }
 	const problems = [];
 	const ts = cfg.file.startsWith("cloudflare.config");
 	for (const o of objects) {
@@ -356,7 +359,7 @@ export default {
 ${objects.map((o) => `\n/** ${o.service}, implemented by ${o.layer}. */\nexport class ${o.cls} extends handle.objectClass(DurableObject, "${o.binding}") {}\n`).join("")}`;
 }
 
-// --- Release builds: wasm-opt and a minified shim ------------------------------------
+// --- Release builds: wasm-opt ------------------------------------------------------
 
 // The wasm features Blood's output uses (LLVM's generic wasm32 set plus SIMD). The module has no
 // target_features section, so wasm-opt is told; it adds none of its own.
@@ -394,21 +397,6 @@ function optimizeWasm(root, file, quiet) {
 	return true;
 }
 
-// The shim, minified with the esbuild the app already has (Wrangler brings it), or as is.
-async function shimText(root, debug) {
-	const src = fs.readFileSync(path.join(ROOT, "js", "shim.mjs"), "utf8");
-	if (debug) return src;
-	let esbuild;
-	try {
-		const { createRequire } = await import("node:module");
-		esbuild = await import(pathToFileURL(createRequire(path.join(root, "package.json")).resolve("esbuild")).href);
-	} catch { return src; }
-	try {
-		const t = esbuild.transformSync ?? esbuild.default?.transformSync;
-		return `// artery-workers ${VERSION}: js/shim.mjs, minified\n${t(src, { minify: true, format: "esm", target: "es2022" }).code}`;
-	} catch { return src; }
-}
-
 async function build(root, { debug = false, quiet = false, optimize = true } = {}) {
 	const c = prepare(root);
 	await checkBindings(root, c.services, c.objectClasses);
@@ -430,7 +418,8 @@ async function build(root, { debug = false, quiet = false, optimize = true } = {
 	const bytes = fs.readFileSync(tmp);
 	fs.rmSync(tmp);
 	if (!fs.existsSync(wasm) || !bytes.equals(fs.readFileSync(wasm))) fs.writeFileSync(wasm, bytes);
-	writeIfChanged(path.join(out, "shim.mjs"), await shimText(root, debug || !optimize));
+	// The shim as it is: cf's Vite build bundles it with worker.js and minifies the lot.
+	writeIfChanged(path.join(out, "shim.mjs"), fs.readFileSync(path.join(ROOT, "js", "shim.mjs"), "utf8"));
 	writeIfChanged(path.join(out, "worker.js"), workerJs(c.objectClasses));
 	return { wasm, size: bytes.length, optimized };
 }
@@ -469,6 +458,26 @@ function newProject(args) {
   npx artery deploy`);
 }
 
+// cf builds an Artery app with Vite and the Cloudflare Vite plugin, which it reaches through the
+// app's vite.config.ts; without the plugin in package.json it would fall back to Wrangler. An app
+// made before that gets the template's config copied in, and is told what to install.
+function viteSetup(root) {
+	const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+	const deps = { ...pkg.dependencies, ...pkg.devDependencies };
+	const missing = ["vite", "@cloudflare/vite-plugin"].filter((d) => !deps[d]);
+	if (missing.length) {
+		die(`package.json needs ${missing.join(" and ")}: cf builds Artery apps with Vite and the Cloudflare Vite plugin${deps.wrangler ? " (not Wrangler)" : ""}. Run:
+  ${deps.wrangler ? "npm uninstall wrangler && " : ""}npm install -D vite @cloudflare/vite-plugin@2`);
+	}
+	if (!["ts", "mts", "js", "mjs", "cts", "cjs"].some((x) => fs.existsSync(path.join(root, `vite.config.${x}`)))) {
+		fs.copyFileSync(path.join(ROOT, "template", "vite.config.ts"), path.join(root, "vite.config.ts"));
+		console.error("artery: wrote vite.config.ts (cf builds the Worker with Vite; commit it)");
+	}
+	for (const f of ["wrangler.config.ts", "wrangler.config.mts", "wrangler.config.js", "wrangler.config.mjs"]) {
+		if (fs.existsSync(path.join(root, f))) console.error(`artery: ${f} isn't used (cf builds with Vite); static files go in public/, so it can go`);
+	}
+}
+
 function cfBin(root) {
 	const local = path.join(root, "node_modules", ".bin", "cf");
 	return fs.existsSync(local) ? local : "cf";
@@ -480,9 +489,10 @@ function runCf(root, cmd, args) {
 	return r.status ?? 1;
 }
 
-// cf dev serves build/worker.js and reloads when it or the wasm changes; this rebuilds them
-// when anything in app/ changes (a failed build leaves the last good one running).
+// cf dev (Vite) serves build/worker.js and restarts the Worker when it or the wasm changes; this
+// rebuilds them when anything in app/ changes (a failed build leaves the last good one running).
 async function dev(root, args) {
+	viteSetup(root);
 	// Dev builds skip wasm-opt and minifying: quicker rebuilds, readable stacks.
 	const built = await build(root, { optimize: false });
 	console.error(`artery: built build/app.wasm (${built.size} bytes)`);
@@ -547,6 +557,7 @@ try {
 			break;
 		case "deploy": {
 			const root = projectRoot();
+			viteSetup(root);
 			await build(root);
 			process.exitCode = runCf(root, "deploy", args);
 			break;

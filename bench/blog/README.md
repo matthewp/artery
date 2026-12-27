@@ -27,7 +27,7 @@ the post's readers connect to over WebSockets (the hibernation API).
 | Markdown | Blood's `md` package (CommonMark 0.31.2, GFM options) | `marked` |
 | JSON body | `@artery.from(json)` into a `@derive(std.Json)` struct | zod via `@hono/zod-validator` |
 | Durable Object | `@derive(artery.DurableObject)`, Artery's shim | `DurableObject` class |
-| Build | `artery deploy` (Blood to wasm, then `cf deploy`) | `cf build`, esbuild minify, `cf deploy --prebuilt` |
+| Build | `artery deploy` (Blood to wasm, then `cf deploy`) | `cf deploy` (Vite and the Cloudflare plugin, minified) |
 
 Both apps answer every route with the same bytes, given the same data. `parity.mjs` checks this.
 The seeded Markdown sticks to what both renderers write the same way: headings, paragraphs,

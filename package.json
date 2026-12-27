@@ -26,6 +26,13 @@
   "bin": {
     "artery": "bin/artery.mjs"
   },
+  "exports": {
+    "./vite": {
+      "types": "./js/vite.d.mts",
+      "default": "./js/vite.mjs"
+    },
+    "./package.json": "./package.json"
+  },
   "files": [
     "bin/artery.mjs",
     "artery/*.blood",
@@ -33,6 +40,8 @@
     "artery_host/*.blood",
     "!artery_host/*_tests.blood",
     "js/shim.mjs",
+    "js/vite.mjs",
+    "js/vite.d.mts",
     "template/"
   ],
   "engines": {

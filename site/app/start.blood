@@ -38,10 +38,12 @@ namespace site
       <tr><td><code>app/app.blood</code></td><td>The routes, the layer that implements them, the templates, and a KV namespace and an R2 bucket as services.</td></tr>
       <tr><td><code>app/app_tests.blood</code></td><td>Tests that send requests through the real router.</td></tr>
       <tr><td><code>cloudflare.config.ts</code></td><td>The Worker's name, variables and bindings.</td></tr>
-      <tr><td><code>package.json</code></td><td>Depends on <code>artery-workers</code>, Cloudflare's <code>cf</code> and <code>wrangler</code>. Its <code>"artery"</code> section names the Blood package, the routes service and its layer.</td></tr>
+      <tr><td><code>vite.config.ts</code></td><td>How <code>cf</code> builds the Worker: with Vite, the Cloudflare Vite plugin and Artery's. Nothing to change in it.</td></tr>
+      <tr><td><code>package.json</code></td><td>Depends on <code>artery-workers</code>, Cloudflare's <code>cf</code>, <code>vite</code> and <code>@cloudflare/vite-plugin</code>. Its <code>"artery"</code> section names the Blood package, the routes service and its layer.</td></tr>
       <tr><td><code>workspace.blood</code></td><td>The Blood workspace: <code>app/</code>, plus what the tool writes to <code>.artery/</code>.</td></tr>
     </table>
     <p>The app lists <code>artery-workers</code> as a dev dependency, so after <code>npm install</code> the tool is <code>npx artery</code>, at the version the app asks for.</p>
+    <p>Static files (images, <code>robots.txt</code>, a favicon) go in a <code>public/</code> folder: they're served as they are, before the app, and every other path goes to your routes. A <code>public/_headers</code> file sets their headers, such as <code>Cache-Control</code>.</p>
 
     <h2>2. Test it</h2>
     {tests}
@@ -64,7 +66,7 @@ namespace site
     <table>
       <tr><td><code>artery new &lt;dir&gt;</code></td><td>Make a new app.</td></tr>
       <tr><td><code>artery test [args]</code></td><td>Run the app's tests natively (<code>blood test</code>).</td></tr>
-      <tr><td><code>artery build [--debug]</code></td><td>Build <code>build/app.wasm</code> and <code>build/worker.js</code>. It minifies the JavaScript, and when binaryen's <code>wasm-opt</code> is installed (<code>npm install -D binaryen</code>, or on your <code>PATH</code>) it shrinks the module too. <code>--debug</code> does neither and keeps function names, for profiles.</td></tr>
+      <tr><td><code>artery build [--debug]</code></td><td>Build <code>build/app.wasm</code> and <code>build/worker.js</code>. It minifies the JavaScript, and when binaryen's <code>wasm-opt</code> is installed (<code>npm install -D binaryen</code>, or on your <code>PATH</code>) it shrinks the module too. <code>--debug</code> skips that and keeps function names, for profiles.</td></tr>
       <tr><td><code>artery dev [args]</code></td><td>Build, run <code>cf dev</code>, and rebuild when <code>app/</code> changes.</td></tr>
       <tr><td><code>artery deploy [args]</code></td><td>Build, then <code>cf deploy</code>.</td></tr>
     </table>

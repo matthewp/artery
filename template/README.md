@@ -16,3 +16,7 @@ npx artery deploy    # build and cf deploy
   `provide { artery.Testing, Notes.Memory, Files.Memory, {{PKG}}.App.Live } { .. }`.
 - `cloudflare.config.ts`: the Worker's name, variables and bindings. `artery build` checks
   that every `@artery.binding("NAME")` is there, as the right kind.
+- `vite.config.ts`: how `cf` builds the Worker (Vite, with the Cloudflare plugin and Artery's).
+  Nothing to change in it.
+- `public/` (make it when you need it): static files, served as they are before the app;
+  `public/_headers` sets their headers.

@@ -109,9 +109,14 @@ Bindings go in the app's `cloudflare.config.ts`; each is a service in `app/` nam
 (`@derive(artery.Kv) @artery.binding("KV") pub service Counts { .. }`), and `artery build` checks
 the two agree.
 
+An app has one config, `cloudflare.config.ts`, plus a `vite.config.ts` that never needs
+changing: `cf` builds and serves the Worker with Vite and the Cloudflare Vite plugin, which
+bundles the WebAssembly module and minifies the JavaScript. Static files go in `public/`, served
+before the app.
+
 `artery build` and `artery deploy` run binaryen's `wasm-opt -O2` when it's installed (`npm
-install -D binaryen`, or `wasm-opt` on your `PATH`) and minify the JavaScript shim; without
-`wasm-opt` they build as before. `--debug` keeps both as they are.
+install -D binaryen`, or `wasm-opt` on your `PATH`); without it they build as before. `--debug`
+keeps Blood's module and its function names.
 
 ## This repo
 
