@@ -21,6 +21,8 @@ pub extern service artery.host.Sys {
     fn r2_put(binding: [u8], key: [u8], body: [u8], content_type: [u8]) -> i32 = "artery_r2_put";
     fn r2_delete(binding: [u8], key: [u8]) -> i32 = "artery_r2_delete";
     fn r2_list(binding: [u8], prefix: [u8], cursor: [u8], delimiter: [u8], limit: u32) -> i32 = "artery_r2_list";
+    /// `opts` is the JSON of an `artery.ImageOptions`.
+    fn images_transform(binding: [u8], data: [u8], opts: [u8]) -> i32 = "artery_images_transform";
     fn respond(status: u32, headers: [u8], body: [u8]) = "artery_respond";
     /// Whether to run the request now: `info` is the route's number shifted left one, plus 1
     /// when it reads the body (`route_info`). 0 means stop; the shim runs it again.
@@ -225,6 +227,14 @@ pub layer artery.R2Host.Live: artery.R2Host needs { artery.host.Sys } {
     }
 }
 
+pub layer artery.ImagesHost.Live: artery.ImagesHost needs { artery.host.Sys } {
+    fn transform(binding: str, data: [u8], opts: artery.ImageOptions) -> Vec<u8> fails { artery.BindingError } {
+        let n: i32 = artery.host.Sys.images_transform(binding, data, std.json.encode(opts))
+        if n < 0 { fail failed(binding, n) }
+        taken_bytes(n)
+    }
+}
+
 pub layer artery.ObjectHost.Live: artery.ObjectHost needs { artery.host.Sys } {
     fn call(obj: artery.Durable, op: str, args: str) -> str fails { artery.BindingError } {
         let n: i32 = artery.host.Sys.do_call(obj.binding, obj.name, obj.id, op, args)
@@ -387,7 +397,7 @@ pub fn artery.host.object_fail(e: artery.BindingError) needs { artery.host.Sys }
 /// The Worker's host layers, for the module's entry. The app's own binding services' `.Live`
 /// layers sit beside it: `provide { artery.host.Worker, my.Notes.Live, my.App.Live }` (the
 /// generated entry writes this).
-pub bundle artery.host.Worker = { artery.host.Sys, artery.RequestData.Live, artery.KvHost.Live, artery.R2Host.Live, artery.D1Host.Live, artery.Vars.Live, artery.Fetch.Live, artery.ObjectHost.Live, artery.Storage.Live, artery.Sockets.Live }
+pub bundle artery.host.Worker = { artery.host.Sys, artery.RequestData.Live, artery.KvHost.Live, artery.R2Host.Live, artery.D1Host.Live, artery.ImagesHost.Live, artery.Vars.Live, artery.Fetch.Live, artery.ObjectHost.Live, artery.Storage.Live, artery.Sockets.Live }
 
 /// The request the shim passed to the export: method, URL, the body when the route reads it,
 /// and the handle `req.header` looks headers up by.

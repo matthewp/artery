@@ -1,0 +1,89 @@
+/// Cloudflare Images (resizing and re-encoding in the Worker), as a service:
+///
+///     @derive(artery.Images) @artery.binding("IMAGES")
+///     pub service Thumbs {
+///         fn transform(data: [u8], opts: artery.ImageOptions) -> Vec<u8> fails { artery.BindingError };
+///     }
+///
+///     let small: Vec<u8> = Thumbs.transform(req.body, width: 320, format: "image/webp", quality: 80)?
+///
+/// `Thumbs.Live` calls `env.IMAGES`. `Thumbs.Memory` goes to `artery.ImagesMemory.Fake` (in
+/// `artery.Testing`), which decodes nothing: it answers each image with the bytes a test set for
+/// it (`artery.ImagesControl.answer`) and logs what was asked (`artery.ImagesControl.asked`).
+namespace artery
+
+/// An Images binding as a service; see the namespace doc above.
+@deriver(
+    artery.derive_images,
+    attr_owner: artery.binding,
+    outputs: ["layer {T}.Live", "layer {T}.Memory"],
+    uses: [artery.binding, artery.ImagesHost, artery.ImagesMemory],
+)
+pub trait Images {}
+
+/// What `transform` makes of an image: `width` by `height` pixels (0 for whatever the other one
+/// makes it; with neither, it keeps its size).
+@derive(std.Json, Eq)
+pub struct artery.ImageOptions {
+    pub width: u64 = 0
+    pub height: u64 = 0
+    /// How it fills that size, in Cloudflare's words: `scale-down` (never larger than it was),
+    /// `contain`, `cover`, `crop`, `pad`.
+    pub fit: str = "scale-down"
+    /// The type it's encoded as: `image/webp`, `image/avif`, `image/jpeg`, `image/png`, ..
+    pub format: str
+    /// 1 to 100, for the lossy formats; 0 for Cloudflare's default.
+    pub quality: u64 = 0
+    /// The colour behind transparent pixels, like `#ffffff`; `""` for none.
+    pub background: str = ""
+}
+
+/// Every Images binding on the Worker, by binding name. For derived layers: an app names its own
+/// `@derive(artery.Images)` service. `artery.ImagesHost.Live` is in artery_host.
+pub service artery.ImagesHost {
+    /// Fails when the binding refuses: bytes that are no image, or options it doesn't take.
+    fn transform(binding: str, data: [u8], opts: artery.ImageOptions) -> Vec<u8> fails { artery.BindingError };
+}
+
+/// The same operation for `.Memory` layers; `artery.ImagesMemory.Fake` implements it.
+pub service artery.ImagesMemory {
+    fn transform(binding: str, data: [u8], opts: artery.ImageOptions) -> Vec<u8> fails { artery.BindingError };
+}
+
+/// Lets a test set what `artery.ImagesMemory.Fake` answers and read what was asked.
+pub service artery.ImagesControl {
+    /// `transform` of exactly `data` (any binding, any options) answers `made`.
+    fn answer(data: Vec<u8>, made: Vec<u8>);
+    /// The options of every transform so far, in order.
+    fn asked() -> Vec<artery.ImageOptions>;
+}
+
+priv struct ImagesState {
+    answers: Map<Vec<u8>, Vec<u8>>
+    asked: Vec<artery.ImageOptions>
+}
+
+/// Canned images for tests. An image without an answer fails, as bytes that are no image do.
+pub layer artery.ImagesMemory.Fake: artery.ImagesMemory, artery.ImagesControl {
+    let state: std.sync.Shared<std.sync.Mutex<ImagesState>> =
+        std.sync.Shared.new_mutex<ImagesState>(ImagesState { answers: Map.new(), asked: [] })
+    fn transform(binding: str, data: [u8], opts: artery.ImageOptions) -> Vec<u8> fails { artery.BindingError } {
+        let got: Option<Vec<u8>> = .None
+        std.sync.Shared.with_mutex<ImagesState, ()>(state) { mut st =>
+            st.asked.push(opts.clone())
+            got = st.answers.lookup(data.to_vec())
+        }
+        match got {
+            .Some(made) => made,
+            .None => fail artery.BindingError { binding: binding.clone(), reason: "no answer set for these ${data.len()} bytes (artery.ImagesControl.answer)" },
+        }
+    }
+    fn answer(data: Vec<u8>, made: Vec<u8>) {
+        std.sync.Shared.with_mutex<ImagesState, ()>(state) { mut st => st.answers.insert(data.clone(), made.clone()) }
+    }
+    fn asked() -> Vec<artery.ImageOptions> {
+        let out: Vec<artery.ImageOptions> = []
+        std.sync.Shared.with_mutex<ImagesState, ()>(state) { mut st => out = st.asked.clone() }
+        out
+    }
+}
