@@ -26,6 +26,7 @@ pub service artery.tests.CacheWriter {
 pub service artery.tests.Photos {
     fn get(key: str) -> Option<artery.Object> fails { artery.BindingError };
     fn put(key: str, body: [u8], content_type: str) -> artery.ObjectInfo fails { artery.BindingError };
+    fn put_with(key: str, body: [u8], opts: artery.R2Put) -> artery.ObjectInfo fails { artery.BindingError };
     fn head(key: str) -> Option<artery.ObjectInfo> fails { artery.BindingError };
     fn delete(key: str) fails { artery.BindingError };
     fn list(opts: artery.R2List) -> artery.R2Page fails { artery.BindingError };
@@ -85,6 +86,23 @@ test "r2 service: put, get, head, delete" {
         assert h.size == 5 && h.content_type == "text/plain"
         artery.tests.Photos.delete("a.txt")?
         assert artery.tests.Photos.get("a.txt")? is .None && artery.tests.Photos.head("a.txt")? is .None
+    }
+}
+
+test "r2 put_with: custom metadata comes back from get, head and list, until the next put" {
+    provide { artery.Testing, artery.tests.Photos.Memory } {
+        let about: Map<str, str> = Map.new()
+        about.insert("taken-by", "Zoë")
+        about.insert("album", "")
+        let put = artery.tests.Photos.put_with("a.jpg", b"x", content_type: "image/jpeg", custom_metadata: about.clone())?
+        assert put.content_type == "image/jpeg" && put.custom_metadata == about
+        let o = artery.tests.Photos.get("a.jpg")? ?? artery.Object {}
+        let h = artery.tests.Photos.head("a.jpg")? ?? artery.ObjectInfo {}
+        assert o.custom_metadata == about && h.custom_metadata == about
+        assert artery.tests.Photos.list(.{})?.objects[0].custom_metadata == about
+        let _ = artery.tests.Photos.put("a.jpg", b"x", "image/jpeg")?
+        assert (artery.tests.Photos.head("a.jpg")? ?? artery.ObjectInfo {}).custom_metadata.len() == 0
+        assert artery.tests.Photos.put_with("b", b"x", .{})?.content_type == "application/octet-stream"
     }
 }
 

@@ -1,0 +1,50 @@
+namespace wk
+
+@derive(artery.R2) @artery.binding("FILES")
+pub service wk.Files {
+    fn get(key: str) -> Option<artery.Object> fails { artery.BindingError };
+    fn put(key: str, body: [u8], content_type: str) -> artery.ObjectInfo fails { artery.BindingError };
+    fn put_with(key: str, body: [u8], opts: artery.R2Put) -> artery.ObjectInfo fails { artery.BindingError };
+    fn head(key: str) -> Option<artery.ObjectInfo> fails { artery.BindingError };
+    fn list(opts: artery.R2List) -> artery.R2Page fails { artery.BindingError };
+}
+
+/// R2, called from an object because that is what the harness calls.
+@derive(artery.DurableObject) @artery.binding("BUCKET")
+pub service wk.Bucket {
+    /// Puts `text` under `key` with custom metadata (name, value, name, value, ..).
+    fn put_with(o: artery.Durable, key: str, text: str, metadata: Vec<str>) -> Vec<str> fails { artery.BindingError };
+    fn put(o: artery.Durable, key: str, text: str) -> Vec<str> fails { artery.BindingError };
+    /// What `get`, `head` and `list` say of `key`.
+    fn look(o: artery.Durable, key: str) -> Vec<Vec<str>> fails { artery.BindingError };
+}
+
+pub layer wk.Bucket.Live: wk.Bucket needs { wk.Files } {
+    fn put_with(o: artery.Durable, key: str, text: str, metadata: Vec<str>) -> Vec<str> fails { artery.BindingError } {
+        let _ = o
+        let custom_metadata: Map<str, str> = Map.new()
+        for i in 0..metadata.len() / 2 { custom_metadata.insert(metadata[i * 2].clone(), metadata[i * 2 + 1].clone()) }
+        said(wk.Files.put_with(key, std.bytes.of_str(text), content_type: "text/plain", custom_metadata: custom_metadata)?)
+    }
+    fn put(o: artery.Durable, key: str, text: str) -> Vec<str> fails { artery.BindingError } {
+        let _ = o
+        said(wk.Files.put(key, std.bytes.of_str(text), "text/plain")?)
+    }
+    fn look(o: artery.Durable, key: str) -> Vec<Vec<str>> fails { artery.BindingError } {
+        let _ = o
+        let got: artery.Object = wk.Files.get(key)? ?? artery.Object {}
+        let out: Vec<Vec<str>> = [[got.text()], said(got.info()), said(wk.Files.head(key)? ?? artery.ObjectInfo {})]
+        for x in wk.Files.list(prefix: key.clone())?.objects { out.push(said(x)) }
+        out
+    }
+}
+
+/// An object's key and content type, then its custom metadata as "name=value", sorted.
+priv fn said(x: artery.ObjectInfo) -> Vec<str> {
+    let pairs: Vec<str> = []
+    x.custom_metadata.for_each { name, value => pairs.push("$name=$value") }
+    pairs.sort()
+    let out: Vec<str> = [x.key.clone(), x.content_type.clone()]
+    for p in pairs { out.push(p.clone()) }
+    out
+}
