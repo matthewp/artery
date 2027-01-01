@@ -345,7 +345,7 @@ fn item(id: i64) -> artery.Response needs { Db } fails { artery.BindingError } {
 | Kind | Operations a service may declare | Test layer |
 |---|---|---|
 | `@derive(artery.Kv)` | `get(key) -> Option<str>`, `put`, `put_with(key, value, artery.KvPut)`, `delete`, `list(artery.KvList) -> artery.KvPage` | `X.Memory` (`artery.KvMemory.Store`) |
-| `@derive(artery.R2)` | `get(key) -> Option<artery.Object>`, `put(key, body: [u8], content_type) -> artery.ObjectInfo`, `head`, `delete`, `list`, `serve(req, key)` | `X.Memory` |
+| `@derive(artery.R2)` | `get(key) -> Option<artery.Object>`, `put(key, body: [u8], content_type) -> artery.ObjectInfo`, `put_with(key, body, artery.R2Put)` (content type and custom metadata), `head`, `delete`, `list`, `serve(req, key)` | `X.Memory` |
 | `@derive(artery.D1)` | `rows(sql, params: Vec<artery.Value>) -> artery.Rows`, `query(..) -> Vec<artery.Row>`, `run(..) -> artery.D1Run { changes, last_row_id }` | `X.Memory` (`artery.D1Memory.Fake` + `artery.D1Control.answer(sql, rows)` / `.log()`) |
 
 Outgoing fetch and variables stay single services:

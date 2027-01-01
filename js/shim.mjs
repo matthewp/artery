@@ -206,9 +206,25 @@ function rowSize(r) {
 
 const encodeRun = (changes, last) => new Out(16).u64(changes).i64(last).done();
 
-// R2 object info (artery/r2.blood): key, etag, content type, size (u64), uploaded (u64 ms).
+// R2 object info (artery/r2.blood): key, etag, content type, size (u64), uploaded (u64 ms), then
+// its custom metadata (count, then each name and value).
 function encodeInfo(o, x) {
-  return o.str(x.key).str(x.etag ?? "").str(x.httpMetadata?.contentType ?? "application/octet-stream").u64(x.size ?? 0).u64(x.uploaded ? x.uploaded.getTime() : 0);
+  o.str(x.key).str(x.etag ?? "").str(x.httpMetadata?.contentType ?? "application/octet-stream").u64(x.size ?? 0).u64(x.uploaded ? x.uploaded.getTime() : 0);
+  const custom = Object.entries(x.customMetadata ?? {});
+  o.u32(custom.length);
+  for (const [name, value] of custom) o.str(name).str(value);
+  return o;
+}
+
+// Custom metadata from the module (artery.encode_metadata), as an object.
+function decodePairs(b) {
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  let at = 0;
+  const str = () => { const n = v.getUint32(at, true); at += 4; const s = dec.decode(b.subarray(at, at + n)); at += n; return s; };
+  const n = v.getUint32(at, true); at += 4;
+  const out = [];
+  for (let i = 0; i < n; i++) out.push([str(), str()]);
+  return Object.fromEntries(out);
 }
 
 // R2 serve (artery.r2_serve_marker): the module answered with a marker instead of a body; the
@@ -410,11 +426,11 @@ export function blood(module, options = {}) {
           return o === null ? -1 : hold(encodeInfo(new Out(), o).done());
         } catch (e) { return failR2(name, e); }
       }),
-      artery_r2_put: io(async (bp, bn, kp, kn, vp, vn, cp, cn) => {
+      artery_r2_put: io(async (bp, bn, kp, kn, vp, vn, cp, cn, mp, mn) => {
         const name = text(bp, bn), b = r2(name);
         if (!b) return failR2(name);
         try {
-          const o = await b.put(text(kp, kn), read(vp, vn), { httpMetadata: { contentType: text(cp, cn) } });
+          const o = await b.put(text(kp, kn), read(vp, vn), { httpMetadata: { contentType: text(cp, cn) }, customMetadata: decodePairs(view(mp, mn)) });
           return hold(encodeInfo(new Out(), o).done());
         } catch (e) { return failR2(name, e); }
       }),
@@ -427,7 +443,7 @@ export function blood(module, options = {}) {
       artery_r2_list: io(async (bp, bn, pp, pn, cp, cn, dp, dn, limit) => {
         const name = text(bp, bn), b = r2(name);
         if (!b) return failR2(name);
-        const opts = { include: ["httpMetadata"] };
+        const opts = { include: ["httpMetadata", "customMetadata"] };
         const prefix = text(pp, pn), cursor = text(cp, cn), delimiter = text(dp, dn);
         if (prefix) opts.prefix = prefix;
         if (cursor) opts.cursor = cursor;

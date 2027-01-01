@@ -108,6 +108,7 @@ priv fn r2_menu() -> Vec<MenuOp> {
     [
         mop("get", [("key", "str")], "Option<artery.Object>"),
         mop("put", [("key", "str"), ("body", "[u8]"), ("content_type", "str")], "artery.ObjectInfo"),
+        mop("put_with", [("key", "str"), ("body", "[u8]"), ("opts", "artery.R2Put")], "artery.ObjectInfo"),
         mop("head", [("key", "str")], "Option<artery.ObjectInfo>"),
         mop("delete", [("key", "str")], "()"),
         mop("list", [("opts", "artery.R2List")], "artery.R2Page"),

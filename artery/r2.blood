@@ -4,11 +4,13 @@
 ///     pub service Photos {
 ///         fn get(key: str) -> Option<artery.Object> fails { artery.BindingError };
 ///         fn put(key: str, body: [u8], content_type: str) -> artery.ObjectInfo fails { artery.BindingError };
+///         fn put_with(key: str, body: [u8], opts: artery.R2Put) -> artery.ObjectInfo fails { artery.BindingError };
 ///         fn head(key: str) -> Option<artery.ObjectInfo> fails { artery.BindingError };
 ///         fn serve(req: artery.Request, key: str) -> artery.Response fails { artery.BindingError };
 ///     }
 ///
 ///     Photos.put("cover.jpg", bytes, "image/jpeg")?
+///     Photos.put_with("cover.jpg", bytes, content_type: "image/jpeg", custom_metadata: about)?
 ///     if Photos.head("cover.jpg")? is .Some(info) { info.size }
 ///     let page = Photos.list(prefix: "2026/", delimiter: "/")?
 ///
@@ -16,8 +18,8 @@
 ///     fn photo(req: artery.Request, key: str) -> artery.Response fails { artery.BindingError } { Photos.serve(req, key)? }
 ///
 /// The operations an R2 service may declare are `artery.R2Host`'s, less the binding: `get`,
-/// `put`, `head`, `delete`, `list`, `serve`. `Photos.Live` calls `env.PHOTOS`; `Photos.Memory`
-/// keeps objects in `artery.R2Memory.Store` (in `artery.Testing`).
+/// `put`, `put_with`, `head`, `delete`, `list`, `serve`. `Photos.Live` calls `env.PHOTOS`;
+/// `Photos.Memory` keeps objects in `artery.R2Memory.Store` (in `artery.Testing`).
 ///
 /// `serve` answers with the object itself: its content type, length and ETag, 304 for a
 /// matching `If-None-Match`, 206 for a `Range`, 416 for a range past the end, 404 when there's
@@ -43,6 +45,8 @@ pub struct artery.ObjectInfo {
     pub etag: str = ""
     pub content_type: str = "application/octet-stream"
     pub uploaded: u64 = 0
+    /// What `put_with` stored beside the object, by name.
+    pub custom_metadata: Map<str, str> = Map.new()
 }
 
 /// An object and its bytes.
@@ -52,12 +56,13 @@ pub struct artery.Object {
     pub etag: str = ""
     pub content_type: str = "application/octet-stream"
     pub uploaded: u64 = 0
+    pub custom_metadata: Map<str, str> = Map.new()
     pub body: Vec<u8> = []
 }
 
 /// The object's metadata without its body.
 pub fn artery.Object.info(o: artery.Object) -> artery.ObjectInfo {
-    artery.ObjectInfo { key: o.key.clone(), size: o.size, etag: o.etag.clone(), content_type: o.content_type.clone(), uploaded: o.uploaded }
+    artery.ObjectInfo { key: o.key.clone(), size: o.size, etag: o.etag.clone(), content_type: o.content_type.clone(), uploaded: o.uploaded, custom_metadata: o.custom_metadata.clone() }
 }
 
 /// The body as text (invalid UTF-8 replaced).
@@ -65,9 +70,17 @@ pub fn artery.Object.text(o: artery.Object) -> str {
     std.text.from_utf8_lossy(o.body)
 }
 
+/// How `put_with` stores an object: its content type, and metadata of the app's own that
+/// `get`, `head` and `list` give back. A put replaces both, so one without them drops them.
+pub struct artery.R2Put {
+    pub content_type: str = "application/octet-stream"
+    pub custom_metadata: Map<str, str> = Map.new()
+}
+
 /// Which objects `list` returns: keys starting with `prefix`, at most `limit` (0 for R2's
 /// default, 1000), after `cursor` (from the last page). With a `delimiter` ("/"), keys with
-/// more after the prefix are rolled up into `prefixes`, like folders.
+/// more after the prefix are rolled up into `prefixes`, like folders. A page may hold fewer
+/// objects than `limit` and still be `truncated`: R2 bounds the metadata in one.
 pub struct artery.R2List {
     pub prefix: str = ""
     pub cursor: str = ""
@@ -88,6 +101,7 @@ pub struct artery.R2Page {
 pub service artery.R2Host {
     fn get(binding: str, key: str) -> Option<artery.Object> fails { artery.BindingError };
     fn put(binding: str, key: str, body: [u8], content_type: str) -> artery.ObjectInfo fails { artery.BindingError };
+    fn put_with(binding: str, key: str, body: [u8], opts: artery.R2Put) -> artery.ObjectInfo fails { artery.BindingError };
     fn head(binding: str, key: str) -> Option<artery.ObjectInfo> fails { artery.BindingError };
     fn delete(binding: str, key: str) fails { artery.BindingError };
     fn list(binding: str, opts: artery.R2List) -> artery.R2Page fails { artery.BindingError };
@@ -98,6 +112,7 @@ pub service artery.R2Host {
 pub service artery.R2Memory {
     fn get(binding: str, key: str) -> Option<artery.Object> fails { artery.BindingError };
     fn put(binding: str, key: str, body: [u8], content_type: str) -> artery.ObjectInfo fails { artery.BindingError };
+    fn put_with(binding: str, key: str, body: [u8], opts: artery.R2Put) -> artery.ObjectInfo fails { artery.BindingError };
     fn head(binding: str, key: str) -> Option<artery.ObjectInfo> fails { artery.BindingError };
     fn delete(binding: str, key: str) fails { artery.BindingError };
     fn list(binding: str, opts: artery.R2List) -> artery.R2Page fails { artery.BindingError };
@@ -112,12 +127,10 @@ pub layer artery.R2Memory.Store: artery.R2Memory needs { artery.RequestData } {
         mem_r2_get(state, binding, key)
     }
     fn put(binding: str, key: str, body: [u8], content_type: str) -> artery.ObjectInfo fails { artery.BindingError } {
-        let o: artery.Object = artery.Object {
-            key: key.clone(), size: body.len(), etag: artery.mem_etag(body), content_type: content_type.clone(), body: body.to_vec(),
-        }
-        let info: artery.ObjectInfo = o.info()
-        std.sync.Shared.with_mutex<Map<str, artery.Object>, ()>(state) { mut all => all.insert("$binding/$key", o.clone()) }
-        info
+        mem_r2_put(state, binding, key, body, artery.R2Put { content_type: content_type.clone() })
+    }
+    fn put_with(binding: str, key: str, body: [u8], opts: artery.R2Put) -> artery.ObjectInfo fails { artery.BindingError } {
+        mem_r2_put(state, binding, key, body, opts)
     }
     fn head(binding: str, key: str) -> Option<artery.ObjectInfo> fails { artery.BindingError } {
         match mem_r2_get(state, binding, key) {
@@ -150,6 +163,16 @@ priv fn mem_r2_get(state: std.sync.Shared<std.sync.Mutex<Map<str, artery.Object>
     let got: Option<artery.Object> = .None
     std.sync.Shared.with_mutex<Map<str, artery.Object>, ()>(state) { mut all => got = all.lookup("$binding/$key") }
     got
+}
+
+priv fn mem_r2_put(state: std.sync.Shared<std.sync.Mutex<Map<str, artery.Object>>>, binding: str, key: str, body: [u8], opts: artery.R2Put) -> artery.ObjectInfo {
+    let o: artery.Object = artery.Object {
+        key: key.clone(), size: body.len(), etag: artery.mem_etag(body), content_type: opts.content_type.clone(),
+        custom_metadata: opts.custom_metadata.clone(), body: body.to_vec(),
+    }
+    let info: artery.ObjectInfo = o.info()
+    std.sync.Shared.with_mutex<Map<str, artery.Object>, ()>(state) { mut all => all.insert("$binding/$key", o.clone()) }
+    info
 }
 
 /// An ETag for bytes in memory: FNV-1a, 64 bits, as hex.
@@ -262,7 +285,8 @@ pub fn artery.parse_range(h: str, size: u64) -> Option<(u64, u64)> {
 
 // ── Wire format (the shim's side is js/shim.mjs) ──────────────────────────────────────────
 //
-// Object info: key, etag, content type (u32 length + UTF-8 each), size (u64), uploaded (u64).
+// Object info: key, etag, content type (u32 length + UTF-8 each), size (u64), uploaded (u64),
+// custom metadata (u32 count, then each name and value). A put sends its metadata the same way.
 // An object is its info then its body (u32 length + bytes). A list page is truncated (u8),
 // cursor, object count, infos, prefix count, prefixes.
 
@@ -272,7 +296,24 @@ priv fn rd_info(b: [u8], mut at: u64) -> artery.ObjectInfo fails { std.Malformed
     let content_type: str = artery.wire_str(b, mut at)?
     let size: u64 = artery.wire_u64(b, mut at)?
     let uploaded: u64 = artery.wire_u64(b, mut at)?
-    artery.ObjectInfo { key, size, etag, content_type, uploaded }
+    let custom_metadata: Map<str, str> = Map.new()
+    let n: u64 = artery.wire_u32(b, mut at)?
+    for _ in 0..n {
+        let name: str = artery.wire_str(b, mut at)?
+        custom_metadata.insert(name, artery.wire_str(b, mut at)?)
+    }
+    artery.ObjectInfo { key, size, etag, content_type, uploaded, custom_metadata }
+}
+
+/// Custom metadata as the shim reads it (decodePairs).
+pub fn artery.encode_metadata(metadata: Map<str, str>) -> std.bytes.Bytes {
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    out.push_u32_le(metadata.len().to_u32())
+    metadata.for_each { name, value =>
+        put_str(mut out, name)
+        put_str(mut out, value)
+    }
+    out
 }
 
 pub fn artery.decode_object_info(b: [u8]) -> artery.ObjectInfo fails { std.Malformed } {
@@ -284,7 +325,7 @@ pub fn artery.decode_object(b: [u8]) -> artery.Object fails { std.Malformed } {
     let at: u64 = 0
     let i: artery.ObjectInfo = rd_info(b, mut at)?
     let body: Vec<u8> = artery.wire_bytes(b, mut at)?
-    artery.Object { key: i.key, size: i.size, etag: i.etag, content_type: i.content_type, uploaded: i.uploaded, body }
+    artery.Object { key: i.key, size: i.size, etag: i.etag, content_type: i.content_type, uploaded: i.uploaded, custom_metadata: i.custom_metadata, body }
 }
 
 pub fn artery.decode_r2_page(b: [u8]) -> artery.R2Page fails { std.Malformed } {
