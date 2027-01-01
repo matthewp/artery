@@ -1,0 +1,20 @@
+namespace wk
+
+@derive(artery.Images) @artery.binding("IMAGES")
+pub service wk.Images {
+    fn transform(data: [u8], opts: artery.ImageOptions) -> Vec<u8> fails { artery.BindingError };
+}
+
+/// Images, called from an object because that is what the harness calls.
+@derive(artery.DurableObject) @artery.binding("PICTURE")
+pub service wk.Picture {
+    /// The image made `width` pixels wide (0 for as it is) and encoded as `format`.
+    fn make(o: artery.Durable, data: Vec<u8>, width: u64, format: str) -> Vec<u8> fails { artery.BindingError };
+}
+
+pub layer wk.Picture.Live: wk.Picture needs { wk.Images } {
+    fn make(o: artery.Durable, data: Vec<u8>, width: u64, format: str) -> Vec<u8> fails { artery.BindingError } {
+        let _ = o
+        wk.Images.transform(data, width: width, format: format.clone())?
+    }
+}

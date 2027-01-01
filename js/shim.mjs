@@ -443,6 +443,19 @@ export function blood(module, options = {}) {
           return hold(o.done());
         } catch (e) { return failR2(name, e); }
       }),
+      // An image's bytes made into another's, as the JSON of an artery.ImageOptions says.
+      artery_images_transform: io(async (bp, bn, dp, dn, op, on) => {
+        const name = text(bp, bn), images = ctx.env?.[name];
+        if (typeof images?.input !== "function") { hold(`no Images binding bound as ${name}`); return -2; }
+        try {
+          // 0 and "" are what the app left out.
+          const { width, height, fit, format, quality, background } = JSON.parse(text(op, on));
+          const input = images.input(new Blob([read(dp, dn)]).stream());
+          const sized = width || height ? input.transform({ width: width || undefined, height: height || undefined, fit }) : input;
+          const made = await sized.output({ format, quality: quality || undefined, background: background || undefined });
+          return hold(new Uint8Array(await made.response().arrayBuffer()));
+        } catch (e) { hold(String(e?.message ?? e)); return -2; }
+      }),
       artery_pending: () => (ctx.pending ? ctx.pending.length : 0),
       artery_take: (p, n) => {
         if (!ctx.pending) return 0;

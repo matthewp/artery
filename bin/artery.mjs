@@ -87,7 +87,8 @@ function sync(from, to) {
 
 const KINDS = { Kv: { type: "kv", what: "KV namespace", a: "a KV namespace", cf: 'bindings.kv({ id: "<namespace id>" })', wrangler: "kv_namespaces" },
 	R2: { type: "r2", what: "R2 bucket", a: "an R2 bucket", cf: 'bindings.r2({ name: "<bucket>" })', wrangler: "r2_buckets" },
-	D1: { type: "d1", what: "D1 database", a: "a D1 database", cf: 'bindings.d1({ name: "<db>", id: "<database id>" })', wrangler: "d1_databases" } };
+	D1: { type: "d1", what: "D1 database", a: "a D1 database", cf: 'bindings.d1({ name: "<db>", id: "<database id>" })', wrangler: "d1_databases" },
+	Images: { type: "images", what: "Images binding", a: "an Images binding", cf: "bindings.images()", wrangler: "images" } };
 
 // Blood source with comments, raw strings (r"..", r#".."#) and block strings ("""..""") blanked,
 // so code quoted in a string or a doc comment isn't taken for the real thing. Plain strings stay
@@ -125,7 +126,7 @@ function codeOnly(src) {
 	return out;
 }
 
-// Every `@derive(artery.Kv|R2|D1|DurableObject) @artery.binding("NAME") pub service X` in app/ (tests aside), as
+// Every `@derive(artery.Kv|R2|D1|Images|DurableObject) @artery.binding("NAME") pub service X` in app/ (tests aside), as
 // { service: "pkg.X", kind: "Kv", binding: "NAME", file }. A plain scan of the source, which
 // the compiler double-checks: a wrong guess here is a build error, not a silent gap.
 function bindingServices(root) {
@@ -138,7 +139,7 @@ function bindingServices(root) {
 		const item = /((?:@[\w.]+(?:\([^)]*\))?\s*)+)(?:pub\s+|priv\s+)?service\s+([A-Za-z_][\w.]*)/g;
 		for (let m; (m = item.exec(text)); ) {
 			const attrs = m[1];
-			const kind = /@derive\(([^)]*)\)/.exec(attrs)?.[1].split(",").map((x) => x.trim()).map((x) => /^artery\.(Kv|R2|D1|DurableObject)$/.exec(x)?.[1]).find(Boolean);
+			const kind = /@derive\(([^)]*)\)/.exec(attrs)?.[1].split(",").map((x) => x.trim()).map((x) => /^artery\.(Kv|R2|D1|Images|DurableObject)$/.exec(x)?.[1]).find(Boolean);
 			if (!kind) continue;
 			const binding = /@artery\.binding\(\s*(?:name\s*:\s*)?"([^"]*)"\s*\)/.exec(attrs)?.[1];
 			if (binding === undefined) continue; // the compiler says what's missing
@@ -165,7 +166,7 @@ function objectClasses(services, cfg) {
 	return out;
 }
 
-// The Worker's KV, R2 and D1 bindings by name ({ NAME: "kv" | "r2" | "d1" }) from
+// The Worker's KV, R2, D1 and Images bindings by name ({ NAME: "kv" | "r2" | "d1" | "images" }) from
 // cloudflare.config.{ts,mts,js,mjs}, or null if there's no config. A project that still has only
 // a wrangler.{json,jsonc,toml} (from before cloudflare.config.ts) is read too, for the check.
 async function configBindings(root) {
@@ -193,7 +194,7 @@ async function configBindings(root) {
 		if (f.endsWith(".toml")) {
 			let table = "", doName = "";
 			for (const line of text.split("\n")) {
-				const t = /^\s*\[\[\s*([\w.]+)\s*\]\]/.exec(line);
+				const t = /^\s*\[\[\s*([\w.]+)\s*\]\]/.exec(line) ?? /^\s*\[\s*(images)\s*\]/.exec(line);
 				if (t) { table = t[1]; continue; }
 				if (/^\s*\[/.test(line)) { table = ""; continue; }
 				const b = /^\s*binding\s*=\s*"([^"]+)"/.exec(line);
@@ -213,7 +214,7 @@ async function configBindings(root) {
 			let cfg;
 			try { cfg = JSON.parse(text.replace(/("(?:[^"\\]|\\.)*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (m, str) => str ?? "").replace(/,(\s*[}\]])/g, "$1")); }
 			catch (e) { console.error(`artery: couldn't parse ${f} to check bindings (${e.message}); skipping the check`); return null; }
-			for (const k of Object.values(KINDS)) for (const b of cfg[k.wrangler] ?? []) if (b?.binding) got[b.binding] = k.type;
+			for (const k of Object.values(KINDS)) for (const b of [cfg[k.wrangler] ?? []].flat()) if (b?.binding) got[b.binding] = k.type;
 			for (const b of cfg.durable_objects?.bindings ?? []) if (b?.name) { got[b.name] = "durable-object"; exportNames[b.name] = b.class_name; }
 			for (const m of cfg.migrations ?? []) for (const c of [...(m.new_sqlite_classes ?? []), ...(m.new_classes ?? [])]) classes[c] = m.new_sqlite_classes?.includes(c) ? "sqlite" : "legacy-kv";
 			for (const [k, v] of Object.entries(cfg.exports ?? {})) if (v?.type === "durable-object") classes[k] = v.storage ?? "";

@@ -1,0 +1,17 @@
+namespace artery
+
+@derive(artery.Images) @artery.binding("IMAGES")
+pub service artery.tests.Thumbs {
+    fn transform(data: [u8], opts: artery.ImageOptions) -> Vec<u8> fails { artery.BindingError };
+}
+
+test "images service: fake answers and log" {
+    provide { artery.Testing, artery.tests.Thumbs.Memory } {
+        artery.ImagesControl.answer(b"big".to_vec(), b"small".to_vec())
+        assert artery.tests.Thumbs.transform(b"big", width: 320, format: "image/webp")? == b"small".to_vec()
+        let why: str = try { let _ = artery.tests.Thumbs.transform(b"text", format: "image/png")?; "" } catch { artery.BindingError { binding, reason } => "$binding: $reason" }
+        assert why == "IMAGES: no answer set for these 4 bytes (artery.ImagesControl.answer)"
+        let asked = artery.ImagesControl.asked()
+        assert asked.len() == 2 && asked[0].width == 320 && asked[0].height == 0 && asked[0].fit == "scale-down" && asked[1].format == "image/png"
+    }
+}

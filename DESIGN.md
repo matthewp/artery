@@ -347,6 +347,7 @@ fn item(id: i64) -> artery.Response needs { Db } fails { artery.BindingError } {
 | `@derive(artery.Kv)` | `get(key) -> Option<str>`, `put`, `put_with(key, value, artery.KvPut)`, `delete`, `list(artery.KvList) -> artery.KvPage` | `X.Memory` (`artery.KvMemory.Store`) |
 | `@derive(artery.R2)` | `get(key) -> Option<artery.Object>`, `put(key, body: [u8], content_type) -> artery.ObjectInfo`, `head`, `delete`, `list`, `serve(req, key)` | `X.Memory` |
 | `@derive(artery.D1)` | `rows(sql, params: Vec<artery.Value>) -> artery.Rows`, `query(..) -> Vec<artery.Row>`, `run(..) -> artery.D1Run { changes, last_row_id }` | `X.Memory` (`artery.D1Memory.Fake` + `artery.D1Control.answer(sql, rows)` / `.log()`) |
+| `@derive(artery.Images)` | `transform(data: [u8], artery.ImageOptions { width, height, fit, format, quality, background }) -> Vec<u8>` | `X.Memory` (`artery.ImagesMemory.Fake` + `artery.ImagesControl.answer(data, made)` / `.asked()`) |
 
 Outgoing fetch and variables stay single services:
 
